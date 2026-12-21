@@ -1,0 +1,159 @@
+// 로컬 Postgres에 대해 서버 API 전체 흐름을 검사합니다.
+// 실행: TEST_DB_URL=postgres://... SETUP_CODE=... deno test -A test/e2e.test.js
+import postgres from "npm:postgres@3.4.5";
+import { setSql } from "../db.js";
+import { dispatch } from "../dispatch.js";
+
+const sql = postgres(Deno.env.get("TEST_DB_URL"), { prepare: false, max: 2 });
+setSql(sql);
+
+const call = (fn, data, token) => dispatch({ fn, data, token });
+async function fails(promise, includes) {
+  try {
+    await promise;
+  } catch (error) {
+    if (includes && !String(error.message).includes(includes)) throw new Error(`expected "${includes}", got "${error.message}"`);
+    return error;
+  }
+  throw new Error(`expected failure (${includes})`);
+}
+const eq = (a, b, msg) => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`);
+};
+
+Deno.test({
+  name: "logis membership end-to-end",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn(t) {
+    await sql`truncate partners, revenues, referral_fees, notices, app_settings, member_accounts, member_sessions, bank_account_logs`;
+    let admin;
+
+    await t.step("first admin setup", async () => {
+      eq((await call("setupStatus")).needsSetup, true, "needs setup");
+      await fails(call("setupAdmin", { setup_code: "wrong", login_id: "boss", password: "abcd1234" }), "설정 코드");
+      admin = await call("setupAdmin", { setup_code: Deno.env.get("SETUP_CODE"), login_id: "boss", password: "abcd1234" });
+      eq(admin.user.role, "admin", "admin role");
+      await fails(call("setupAdmin", { setup_code: Deno.env.get("SETUP_CODE"), login_id: "boss2", password: "abcd1234" }), "이미");
+      eq((await call("getMemberMe", {}, admin.token)).role, "admin", "me admin");
+      const relog = await call("loginMember", { login_id: "BOSS", password: "abcd1234" });
+      eq(relog.user.role, "admin", "admin login via member login");
+    });
+
+    let top, mid, low, midTok, lowTok;
+    await t.step("admin creates top partner, members register in a chain", async () => {
+      top = await call("adminCreatePartner", { login_id: "topuser", password: "pass1234", name: "Top", status: "active", telegram_id: "@TopTG" }, admin.token);
+      if (!/^[A-Z2-9]{8}$/.test(top.referral_code)) throw new Error("random code " + top.referral_code);
+      await fails(call("registerMember", { referral_code: "", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg" }), "추천코드");
+      await fails(call("registerMember", { referral_code: "NOPE1234", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg" }), "찾을 수 없");
+      const r = await call("registerMember", { referral_code: top.referral_code.toLowerCase(), login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "@MidTG" });
+      midTok = r.token;
+      mid = (await call("getPartnerDashboard", {}, midTok)).partner;
+      eq([mid.status, mid.referrer_id, mid.telegram_id, mid.memo], ["pending", top.id, "midtg", undefined], "mid pending, memo hidden");
+      await fails(call("registerMember", { referral_code: top.referral_code, login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "이미 사용 중");
+      await fails(call("registerMember", { referral_code: top.referral_code, login_id: "admin", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "사용할 수 없는");
+      // 승인 전 파트너의 코드로는 가입 불가
+      await fails(call("registerMember", { referral_code: mid.referral_code, login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" }), "승인된");
+      await call("adminUpdatePartner", { id: mid.id, name: "Mid", phone: mid.phone, telegram_id: mid.telegram_id, bank_account: "", status: "active", memo: "vip" }, admin.token);
+      const r2 = await call("registerMember", { referral_code: mid.referral_code, login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" });
+      lowTok = r2.token;
+      low = (await call("getPartnerDashboard", {}, lowTok)).partner;
+      await call("adminUpdatePartner", { id: low.id, name: "Low", phone: low.phone, telegram_id: "lowtg", bank_account: "", status: "active", memo: "" }, admin.token);
+    });
+
+    await t.step("access control", async () => {
+      await fails(call("listAdminPartners", {}, lowTok), "관리자");
+      await fails(call("listAdminPartners", {}), "로그인");
+      await fails(call("getPartnerDashboard", {}, admin.token), "로그인");
+      await fails(call("adminListReferralOptions", {}, midTok), "관리자");
+      await fails(call("nope", {}), "알 수 없는");
+      eq(await call("getMemberMe", {}, "x".repeat(40)), null, "bad token me null");
+    });
+
+    await t.step("admin search (fix 3)", async () => {
+      const byId = await call("listAdminPartners", { search: "MIDMAN" }, admin.token);
+      eq(byId.map((p) => p.login_id), ["midman"], "search by id, any case");
+      const byCode = await call("listAdminPartners", { search: top.referral_code.toLowerCase() }, admin.token);
+      eq(byCode.map((p) => p.login_id).includes("topuser"), true, "search by code");
+      const byTg = await call("listAdminPartners", { search: "@toptg" }, admin.token);
+      eq(byTg.map((p) => p.login_id), ["topuser"], "search by telegram");
+      const weird = await call("listAdminPartners", { search: "a.*(" }, admin.token);
+      eq(weird.length, 0, "regex chars escaped");
+    });
+
+    let revenue;
+    await t.step("revenue creates 20-level fees", async () => {
+      revenue = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2026-12-01", amount: 1_000_000, description: "t" }, admin.token)).revenue;
+      const fees = (await call("listAdminFees", {}, admin.token)).fees;
+      const mine = fees.filter((f) => f.revenue_id === revenue.id).sort((a, b) => a.level - b.level);
+      eq(mine.map((f) => [f.beneficiary_name, f.level, f.amount]), [["Mid", 1, 200000], ["Top", 2, 15000]], "fees by level");
+      const dash = await call("getPartnerDashboard", {}, midTok);
+      eq([dash.summary.feePending, dash.referralCount, dash.referrals[0].phone], [200000, 1, undefined], "mid dashboard");
+      const stats = await call("getAdminStats", {}, admin.token);
+      eq([stats.totalPartners, stats.active, stats.revenueTotal], [3, 3, 1000000], "stats");
+      const upd = await call("adminUpdateRevenue", { id: revenue.id, revenue_date: "2026-12-02", amount: 2_000_000, description: "t2" }, admin.token);
+      eq(upd.amount, 2000000, "updated");
+      const fees2 = (await call("listAdminFees", {}, admin.token)).fees.filter((f) => f.revenue_id === revenue.id).map((f) => f.amount).sort((a, b) => a - b);
+      eq(fees2, [30000, 400000], "fees recalculated");
+    });
+
+    await t.step("bank change approval (fix 2)", async () => {
+      let r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "A은행 111" }, midTok);
+      eq(r.bankStatus, "set", "first set direct");
+      r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "B은행 222" }, midTok);
+      eq([r.bankStatus, r.partner.bank_account, r.partner.bank_account_pending], ["requested", "A은행 111", "B은행 222"], "change pending");
+      const fee = (await call("listAdminFees", {}, admin.token)).fees.find((f) => f.beneficiary_partner_id === mid.id);
+      await fails(call("adminMarkFeePaid", { id: fee.id }, admin.token), "승인 대기");
+      const approved = await call("adminReviewBankChange", { id: mid.id, approve: true }, admin.token);
+      eq([approved.bank_account, approved.bank_account_pending], ["B은행 222", ""], "approved");
+      const paid = await call("adminMarkFeePaid", { id: fee.id }, admin.token);
+      eq(paid.status, "paid", "paid");
+      const logs = await call("adminListBankLogs", { partner_id: mid.id }, admin.token);
+      eq(logs.map((l) => l.action).sort(), ["approved", "requested", "set_by_member"], "logs");
+    });
+
+    await t.step("login lockout, password change, admin reset", async () => {
+      for (let i = 0; i < 4; i += 1) await fails(call("loginMember", { login_id: "lowman", password: "wrong999" }), "올바르지");
+      await fails(call("loginMember", { login_id: "lowman", password: "wrong999" }), "잠겼");
+      await fails(call("loginMember", { login_id: "lowman", password: "pass1234" }), "잠겼");
+      await fails(call("loginMember", { login_id: "ghost", password: "pass1234" }), "올바르지");
+      await call("adminSetMemberLogin", { id: low.id, password: "newpass12" }, admin.token);
+      await fails(call("getPartnerDashboard", {}, lowTok), "로그인"); // 기존 세션 해제
+      const r = await call("loginMember", { login_id: "lowman", password: "newpass12" });
+      lowTok = r.token;
+      await call("changeMyPassword", { current_password: "newpass12", new_password: "mine1234" }, lowTok);
+      await call("getPartnerDashboard", {}, lowTok); // 현재 세션은 유지
+      await call("loginMember", { login_id: "lowman", password: "mine1234" });
+      await call("changeMyPassword", { current_password: "abcd1234", new_password: "boss5678" }, admin.token);
+      await call("loginMember", { login_id: "boss", password: "boss5678" });
+    });
+
+    await t.step("legacy partner gets a login, legacy codes reissued", async () => {
+      const [legacy] = await sql`insert into partners (name, user_email, referral_code, status, referrer_id) values ('Old', 'old@x.com', 'old@x.com', 'active', '') returning id`;
+      await sql`insert into partners (name, referral_code, status, referrer_id, referrer_code) values ('Kid', 'KIDCODE2', 'active', ${legacy.id}, 'old@x.com')`;
+      const made = await call("adminSetMemberLogin", { id: legacy.id, login_id: "oldie", password: "old12345" }, admin.token);
+      eq(made, { login_id: "oldie", created: true }, "legacy login created");
+      await call("loginMember", { login_id: "oldie", password: "old12345" });
+      const res = await call("adminReissueLegacyCodes", {}, admin.token);
+      eq(res.changed, 1, "one reissued");
+      const [{ referral_code }] = await sql`select referral_code from partners where id = ${legacy.id}`;
+      const [{ referrer_code }] = await sql`select referrer_code from partners where name = 'Kid'`;
+      eq(referral_code, referrer_code, "child referrer_code updated");
+    });
+
+    await t.step("notices, rates, delete revenue, logout", async () => {
+      const n = await call("adminCreateNotice", { title: "공지", content: "내용" }, admin.token);
+      eq((await call("getPartnerDashboard", {}, midTok)).notices[0].title, "공지", "notice visible");
+      await call("adminDeleteNotice", { id: n.id }, admin.token);
+      const rates = Array.from({ length: 20 }, (_, i) => (i === 0 ? 10 : 0.5));
+      await call("adminUpdateReferralRates", { referral_rates: rates }, admin.token);
+      eq((await call("getPartnerDashboard", {}, midTok)).referralRates[0], 10, "rates saved");
+      await fails(call("adminDeleteRevenue", { id: revenue.id }, admin.token), "지급 완료");
+      const fresh = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2026-12-03", amount: 500000 }, admin.token)).revenue;
+      await call("adminDeleteRevenue", { id: fresh.id }, admin.token);
+      eq((await sql`select count(*)::int as n from referral_fees where revenue_id = ${fresh.id}`)[0].n, 0, "fees deleted");
+      await call("logoutMember", {}, midTok);
+      await fails(call("getPartnerDashboard", {}, midTok), "로그인");
+    });
+  },
+});
