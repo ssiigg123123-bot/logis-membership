@@ -1,15 +1,17 @@
 import { useRouterState } from "@tanstack/react-router";
 import AdminSidebar from "./AdminSidebar";
 import AdminStatCards from "./AdminStatCards";
+import { useOrderAlerts } from "./useOrderAlerts";
 import PasswordChangeDialog from "./PasswordChangeDialog";
 
 export default function AdminLayout({ stats, user, children }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "") || "/";
   const onDashboard = pathname === "/admin";
+  const alerts = useOrderAlerts();
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <AdminSidebar stats={stats} />
+      <AdminSidebar stats={stats} alerts={alerts} />
 
       <div className="min-w-0 flex-1 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

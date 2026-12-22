@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, LayoutDashboard, LogOut, Megaphone, ShoppingCart, Users, Wallet } from "lucide-react";
+import { Bell, BellOff, ChevronDown, LayoutDashboard, LogOut, Megaphone, ShoppingCart, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { formatWon } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ const MENU = [
     icon: ShoppingCart,
     children: [
       { label: "매출 관리", to: "/admin/revenue" },
-      { label: "패키지 · 구매 신청", to: "/admin/packages" },
+      { label: "패키지 · 구매 신청", to: "/admin/packages", badge: "orders" },
     ],
   },
   {
@@ -35,7 +35,8 @@ function isActive(pathname, to, exact) {
   return exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
 }
 
-export default function AdminSidebar({ stats }) {
+export default function AdminSidebar({ stats, alerts }) {
+  const orderPending = alerts?.pendingCount ?? 0;
   const { logout } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "") || "/";
   // 넓은 화면에서는 하위 메뉴를 펼쳐 두고, 휴대폰에서는 현재 보고 있는 메뉴만 펼칩니다.
@@ -51,6 +52,7 @@ export default function AdminSidebar({ stats }) {
     { label: "활동 중", value: (stats?.active ?? 0).toLocaleString("ko-KR") },
     { label: "승인 대기", value: (stats?.pending ?? 0).toLocaleString("ko-KR"), alert: (stats?.pending ?? 0) > 0 },
     { label: "이용 정지", value: (stats?.suspended ?? 0).toLocaleString("ko-KR") },
+    { label: "구매 신청 대기", value: `${orderPending.toLocaleString("ko-KR")}건`, alert: orderPending > 0 },
     { label: "지급 대기 수당", value: formatWon(stats?.feePending ?? 0), alert: (stats?.feePending ?? 0) > 0 },
   ];
 
@@ -95,13 +97,21 @@ export default function AdminSidebar({ stats }) {
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="flex-1">{item.label}</span>
+                  {!expanded && item.children.some((c) => c.badge === "orders") && orderPending > 0 ? (
+                    <span className="min-w-5 rounded-full bg-rose-500 px-1.5 text-center text-[11px] font-bold leading-5 text-white">{orderPending}</span>
+                  ) : null}
                   <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", expanded ? "" : "-rotate-90")} aria-hidden="true" />
                 </button>
                 {expanded ? (
                   <div className="mt-0.5 space-y-0.5 pl-6">
                     {item.children.map((child) => (
                       <Link key={child.to} to={child.to} className={cn(itemClass(isActive(pathname, child.to)), "py-1.5 text-[13px]")}>
-                        {child.label}
+                        <span className="flex-1">{child.label}</span>
+                        {child.badge === "orders" && orderPending > 0 ? (
+                          <span className="min-w-5 rounded-full bg-rose-500 px-1.5 text-center text-[11px] font-bold leading-5 text-white">
+                            {orderPending}
+                          </span>
+                        ) : null}
                       </Link>
                     ))}
                   </div>
@@ -109,6 +119,13 @@ export default function AdminSidebar({ stats }) {
               </div>
             );
           })}
+          {alerts ? (
+            <button type="button" onClick={alerts.toggleSound} className={itemClass(false)} aria-pressed={alerts.soundOn}>
+              {alerts.soundOn ? <Bell className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" /> : <BellOff className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              <span className="flex-1">구매 신청 알림 소리</span>
+              <span className={cn("text-xs font-semibold", alerts.soundOn ? "text-emerald-600" : "text-muted-foreground")}>{alerts.soundOn ? "켜짐" : "꺼짐"}</span>
+            </button>
+          ) : null}
           <button type="button" onClick={() => logout()} className={itemClass(false)}>
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             로그아웃
