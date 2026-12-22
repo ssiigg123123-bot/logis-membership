@@ -36,7 +36,7 @@ export default function PartnerPending({ data }) {
           <CardDescription>
             {suspended
               ? "자세한 내용은 관리자에게 문의해 주세요."
-              : "승인이 완료되면 물류 매출과 추천 수수료를 확인할 수 있습니다."}
+              : "승인이 완료되면 매출과 추천 수수료를 확인할 수 있습니다."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

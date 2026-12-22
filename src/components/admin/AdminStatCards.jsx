@@ -18,7 +18,7 @@ export default function AdminStatCards({ stats }) {
       highlight: stats.pending > 0,
     },
     {
-      label: "누적 물류 매출",
+      label: "누적 매출",
       value: formatWon(stats.revenueTotal),
       hint: "등록된 전체 매출",
       icon: TrendingUp,

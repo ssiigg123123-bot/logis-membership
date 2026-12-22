@@ -486,6 +486,60 @@ export const updateMyPartner = createServerFn({ method: "POST" })
     return { partner: memberPartnerView(updated), bankStatus };
   });
 
+const REFERRAL_TREE_MAX_DEPTH = 5;
+const REFERRAL_TREE_MAX_NODES = 63;
+
+// 추천 조직을 좌·우 두 자리(2진 트리)로 보여주기 위한 트리를 만듭니다.
+// 추천인의 빈 자리부터 채우고, 두 자리가 모두 차면 트리에서 가장 먼저 비는 자리로 내려갑니다.
+async function buildReferralTree(svcClient, partner) {
+  const members = [];
+  let frontier = [partner.id];
+  for (let depth = 1; depth <= REFERRAL_TREE_MAX_DEPTH && frontier.length > 0 && members.length < REFERRAL_TREE_MAX_NODES; depth += 1) {
+    const page = await svcClient.entities.Partner.filter({ referrer_id: { $in: frontier } }, { sort: "created_date", limit: 200 });
+    const found = pageItems(page);
+    for (const item of found) {
+      if (members.length >= REFERRAL_TREE_MAX_NODES) break;
+      members.push({
+        id: item.id,
+        name: item.name,
+        status: item.status,
+        created_date: item.created_date,
+        referrer_id: item.referrer_id,
+      });
+    }
+    frontier = found.map((item) => item.id);
+  }
+
+  const root = { id: partner.id, name: partner.name, status: partner.status, created_date: partner.created_date, children: [] };
+  const nodes = new Map([[root.id, root]]);
+
+  function firstOpenSlot(start) {
+    const queue = [start];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (!current.children[0]) return { parent: current, side: 0 };
+      if (!current.children[1]) return { parent: current, side: 1 };
+      queue.push(current.children[0], current.children[1]);
+    }
+    return null;
+  }
+
+  for (const member of members) {
+    const referrer = nodes.get(member.referrer_id);
+    if (!referrer) continue;
+    let slot = !referrer.children[0]
+      ? { parent: referrer, side: 0 }
+      : !referrer.children[1]
+        ? { parent: referrer, side: 1 }
+        : firstOpenSlot(root);
+    if (!slot) break;
+    const node = { id: member.id, name: member.name, status: member.status, created_date: member.created_date, children: [] };
+    slot.parent.children[slot.side] = node;
+    nodes.set(node.id, node);
+  }
+  return root;
+}
+
 export const getPartnerDashboard = createServerFn({ method: "GET" })
   .middleware([requireMember])
   .handler(async ({ context }) => {
@@ -495,11 +549,11 @@ export const getPartnerDashboard = createServerFn({ method: "GET" })
     const noticePage = await svcClient.entities.Notice.list({ sort: "-created_date", limit: 10 });
     const notices = pageItems(noticePage);
     if (partner.status !== "active") {
-      return { partner, referralRates, notices, summary: null, revenues: [], fees: [], referrals: [], referralCount: 0, monthLabel: "" };
+      return { partner, referralRates, notices, summary: null, revenues: [], fees: [], referrals: [], referralCount: 0, monthLabel: "", packages: [], packageOrders: [], referralTree: null };
     }
 
     const { start, end, label } = kstMonthRange();
-    const [revenuePage, feePage, referralPage, referralCount, revenueTotal, revenueCount, monthRevenue, feePending, feePaid] = await Promise.all([
+    const [revenuePage, feePage, referralPage, referralCount, revenueTotal, revenueCount, monthRevenue, feePending, feePaid, packagePage, orderPage, referralTree] = await Promise.all([
       svcClient.entities.Revenue.filter({ partner_id: partner.id }, { sort: "-revenue_date", limit: 100 }),
       svcClient.entities.ReferralFee.filter({ beneficiary_partner_id: partner.id }, { sort: "-created_date", limit: 100 }),
       svcClient.entities.Partner.filter({ referrer_id: partner.id }, { sort: "-created_date", limit: 100 }),
@@ -509,6 +563,9 @@ export const getPartnerDashboard = createServerFn({ method: "GET" })
       revenueSum(svcClient, { partner_id: partner.id, revenue_date: { $gte: start, $lte: end } }),
       feeSum(svcClient, { beneficiary_partner_id: partner.id, status: "pending" }),
       feeSum(svcClient, { beneficiary_partner_id: partner.id, status: "paid" }),
+      svcClient.entities.Package.list({ sort: "price", limit: 100 }),
+      svcClient.entities.PackageOrder.filter({ partner_id: partner.id }, { sort: "-created_date", limit: 100 }),
+      buildReferralTree(svcClient, partner),
     ]);
 
     // 하위 회원은 이름·가입일·상태만 보여줍니다 (연락처·계좌는 제외).
@@ -529,6 +586,9 @@ export const getPartnerDashboard = createServerFn({ method: "GET" })
       referrals,
       referralCount,
       notices,
+      packages: pageItems(packagePage),
+      packageOrders: pageItems(orderPage),
+      referralTree,
     };
   });
 
@@ -949,4 +1009,82 @@ export const adminUpdateReferralRates = createServerFn({ method: "POST" })
     const existing = pageItems(page)[0];
     if (existing) return await svcClient.entities.AppSetting.update(existing.id, { value });
     return await svcClient.entities.AppSetting.create({ key: "referral_rates", value });
+  });
+
+// ---------------------------------------------------------------------------
+// Packages (패키지): 관리자 등록, 회원 구매 신청 접수
+// ---------------------------------------------------------------------------
+export const requestPackagePurchase = createServerFn({ method: "POST" })
+  .middleware([requireMember])
+  .validator(z.object({ package_id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const svcClient = svc(context);
+    const partner = context.member.partner;
+    if (partner.status !== "active") throw new Error("승인된 파트너만 패키지를 신청할 수 있습니다.");
+    const pkg = await svcClient.entities.Package.get(data.package_id).catch((error) => {
+      if (error?.status === 404) return null;
+      throw error;
+    });
+    if (!pkg) throw new Error("패키지를 찾을 수 없습니다.");
+    return await svcClient.entities.PackageOrder.create({
+      package_id: pkg.id,
+      package_name: pkg.name,
+      price: pkg.price,
+      partner_id: partner.id,
+      partner_user_id: partner.user_id || "",
+      partner_name: partner.name,
+      login_id: partner.login_id || "",
+      status: "pending",
+    });
+  });
+
+export const listAdminPackages = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const [packagePage, orderPage] = await Promise.all([
+      svcClient.entities.Package.list({ sort: "price", limit: 200 }),
+      svcClient.entities.PackageOrder.list({ sort: "-created_date", limit: 200 }),
+    ]);
+    return { packages: pageItems(packagePage), orders: pageItems(orderPage) };
+  });
+
+const packageInput = z.object({
+  name: z.string().trim().min(1, "패키지 이름을 입력해 주세요.").max(80),
+  price: z.number().finite().min(0, "가격을 0 이상으로 입력해 주세요.").max(1_000_000_000_000),
+  description: z.string().trim().max(500).optional().default(""),
+});
+
+export const adminCreatePackage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(packageInput)
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    return await svc(context).entities.Package.create(data);
+  });
+
+export const adminUpdatePackage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(packageInput.extend({ id: z.string().min(1) }))
+  .handler(async ({ data: { id, ...patch }, context }) => {
+    assertAdmin(context);
+    return await svc(context).entities.Package.update(id, patch);
+  });
+
+export const adminDeletePackage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    await svc(context).entities.Package.delete(data.id);
+    return { success: true };
+  });
+
+export const adminUpdatePackageOrder = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1), status: z.enum(["pending", "confirmed"]) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    return await svc(context).entities.PackageOrder.update(data.id, { status: data.status });
   });

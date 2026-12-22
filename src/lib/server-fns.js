@@ -67,3 +67,11 @@ export const adminMarkFeePaid = fn("adminMarkFeePaid");
 export const adminCreateNotice = fn("adminCreateNotice");
 export const adminDeleteNotice = fn("adminDeleteNotice");
 export const adminUpdateReferralRates = fn("adminUpdateReferralRates");
+
+// 패키지
+export const requestPackagePurchase = fn("requestPackagePurchase");
+export const listAdminPackages = fn("listAdminPackages");
+export const adminCreatePackage = fn("adminCreatePackage");
+export const adminUpdatePackage = fn("adminUpdatePackage");
+export const adminDeletePackage = fn("adminDeletePackage");
+export const adminUpdatePackageOrder = fn("adminUpdatePackageOrder");

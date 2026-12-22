@@ -42,3 +42,13 @@ export const FEE_STATUS_CLASSES = {
   pending: "border-amber-200 bg-amber-50 text-amber-800",
   paid: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
+
+export const PACKAGE_ORDER_STATUS_LABELS = {
+  pending: "신청 접수",
+  confirmed: "처리 완료",
+};
+
+export const PACKAGE_ORDER_STATUS_CLASSES = {
+  pending: "border-amber-200 bg-amber-50 text-amber-800",
+  confirmed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+};

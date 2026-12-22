@@ -5,12 +5,13 @@ import PasswordChangeDialog from "./PasswordChangeDialog";
 
 const TABS = [
   { to: "/admin", label: "파트너 관리", exact: true },
-  { to: "/admin/revenue", label: "물류 매출" },
+  { to: "/admin/revenue", label: "매출" },
   { to: "/admin/fees", label: "추천 수수료" },
+  { to: "/admin/packages", label: "패키지" },
   { to: "/admin/notices", label: "공지사항" },
 ];
 
-export default function AdminLayout({ stats, children }) {
+export default function AdminLayout({ stats, user, children }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
@@ -19,9 +20,9 @@ export default function AdminLayout({ stats, children }) {
         <div>
           <p className="text-sm font-medium text-muted-foreground">관리자 페이지</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">파트너·매출 관리</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">파트너 승인, 물류 매출 기록, 1~20대 추천 수수료 정산을 관리합니다.</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">파트너 승인, 매출 기록, 1~20대 추천 수수료 정산을 관리합니다.</p>
         </div>
-        <PasswordChangeDialog />
+        <PasswordChangeDialog user={user} />
       </div>
 
       <AdminStatCards stats={stats} />

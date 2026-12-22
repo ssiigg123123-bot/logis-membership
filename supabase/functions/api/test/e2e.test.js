@@ -26,7 +26,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
-    await sql`truncate partners, revenues, referral_fees, notices, app_settings, member_accounts, member_sessions, bank_account_logs`;
+    await sql`truncate partners, revenues, referral_fees, notices, app_settings, member_accounts, member_sessions, bank_account_logs, packages, package_orders`;
     let admin;
 
     await t.step("first admin setup", async () => {
@@ -95,6 +95,27 @@ Deno.test({
       eq(upd.amount, 2000000, "updated");
       const fees2 = (await call("listAdminFees", {}, admin.token)).fees.filter((f) => f.revenue_id === revenue.id).map((f) => f.amount).sort((a, b) => a - b);
       eq(fees2, [30000, 400000], "fees recalculated");
+    });
+
+    await t.step("packages, purchase requests, referral tree", async () => {
+      const p1 = await call("adminCreatePackage", { name: "1,000 패키지", price: 1000 }, admin.token);
+      const p2 = await call("adminCreatePackage", { name: "500 패키지", price: 500, description: "소형" }, admin.token);
+      await fails(call("adminCreatePackage", { name: "x", price: 1 }, midTok), "관리자");
+      const updated = await call("adminUpdatePackage", { id: p1.id, name: "1,000 패키지", price: 1000, description: "기본" }, admin.token);
+      eq(updated.description, "기본", "package updated");
+      const dash = await call("getPartnerDashboard", {}, midTok);
+      eq(dash.packages.map((p) => p.price), [500, 1000], "packages sorted by price");
+      eq(dash.referralTree.children[0].name, "Low", "tree has low under mid");
+      const order = await call("requestPackagePurchase", { package_id: p2.id }, midTok);
+      eq([order.status, order.price, order.login_id], ["pending", 500, "midman"], "order pending");
+      await fails(call("requestPackagePurchase", { package_id: "nope" }, midTok), "찾을 수 없");
+      const admin1 = await call("listAdminPackages", {}, admin.token);
+      eq([admin1.packages.length, admin1.orders.length], [2, 1], "admin lists");
+      const confirmed = await call("adminUpdatePackageOrder", { id: order.id, status: "confirmed" }, admin.token);
+      eq(confirmed.status, "confirmed", "order confirmed");
+      eq((await call("getPartnerDashboard", {}, midTok)).packageOrders[0].status, "confirmed", "member sees confirmed");
+      await call("adminDeletePackage", { id: p2.id }, admin.token);
+      eq((await call("listAdminPackages", {}, admin.token)).packages.length, 1, "deleted");
     });
 
     await t.step("bank change approval (fix 2)", async () => {

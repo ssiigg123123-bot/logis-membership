@@ -38,7 +38,7 @@ export default function RevenueTab({ revenues }) {
   const deleteMutation = useMutation({
     mutationFn: (id) => removeRevenue({ data: { id } }),
     onSuccess: () => {
-      toast.success("물류 매출을 삭제했습니다.");
+      toast.success("매출을 삭제했습니다.");
       setDeleting(null);
       queryClient.invalidateQueries();
       router.invalidate();
@@ -62,7 +62,7 @@ export default function RevenueTab({ revenues }) {
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-3 pb-4">
-        <CardTitle className="text-base">물류 매출 내역</CardTitle>
+        <CardTitle className="text-base">매출 내역</CardTitle>
         <Button size="sm" onClick={openCreate}>
           <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
           매출 등록
@@ -70,7 +70,7 @@ export default function RevenueTab({ revenues }) {
       </CardHeader>
       <CardContent>
         {revenues.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">등록된 물류 매출이 없습니다.</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">등록된 매출이 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>

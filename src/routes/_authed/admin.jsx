@@ -12,8 +12,9 @@ export const Route = createFileRoute("/_authed/admin")({
 
 function AdminLayoutRoute() {
   const stats = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
   return (
-    <AdminLayout stats={stats}>
+    <AdminLayout stats={stats} user={user}>
       <Outlet />
     </AdminLayout>
   );

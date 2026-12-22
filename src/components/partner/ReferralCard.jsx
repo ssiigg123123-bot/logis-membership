@@ -42,18 +42,18 @@ export default function ReferralCard({ partner, referralRates, referralCount }) 
           <p>
             직접 추천한 파트너 <span className="font-semibold text-foreground">{referralCount}명</span>
           </p>
-          <p>추천 조직의 물류 매출에 대해 대수별 수수료가 발생합니다.</p>
+          
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-muted/40 p-3 text-xs">
-            {rates.map((rate, index) => (
-              <div key={index} className="flex justify-between gap-2">
+            {rates.map((rate, index) =>
+            <div key={index} className="flex justify-between gap-2 hidden">
                 <span>{index + 1}대</span>
                 <span className="font-semibold text-foreground">{rate}%</span>
               </div>
-            ))}
+            )}
           </div>
-          <p className="text-xs">1대는 최대 20%, 2~20대 합계는 매출의 10% 이내로 지급됩니다.</p>
+          
         </div>
       </CardContent>
-    </Card>
-  );
+    </Card>);
+
 }

@@ -11,6 +11,8 @@ const TABLES = {
   MemberAccount: "member_accounts",
   MemberSession: "member_sessions",
   BankAccountLog: "bank_account_logs",
+  Package: "packages",
+  PackageOrder: "package_orders",
 };
 
 let sqlClient = null;

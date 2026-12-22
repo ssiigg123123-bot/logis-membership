@@ -38,12 +38,12 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
     mutationFn: (payload) => (isEdit ? updateRevenue({ data: { id: revenue.id, ...payload } }) : createRevenue({ data: payload })),
     onSuccess: (result) => {
       if (isEdit) {
-        toast.success("물류 매출을 수정했습니다.");
+        toast.success("매출을 수정했습니다.");
       } else if (result?.fees?.length) {
         const totalFee = result.fees.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
-        toast.success(`물류 매출을 등록했습니다. 추천 수수료 ${formatWon(totalFee)}이(가) 발생했습니다.`);
+        toast.success(`매출을 등록했습니다. 추천 수수료 ${formatWon(totalFee)}이(가) 발생했습니다.`);
       } else {
-        toast.success("물류 매출을 등록했습니다.");
+        toast.success("매출을 등록했습니다.");
       }
       onOpenChange(false);
       queryClient.invalidateQueries();
@@ -79,7 +79,7 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "물류 매출 수정" : "물류 매출 등록"}</DialogTitle>
+          <DialogTitle>{isEdit ? "매출 수정" : "매출 등록"}</DialogTitle>
           <DialogDescription>
             {isEdit ? "지급 대기 중인 추천 수수료는 새 금액에 맞춰 자동으로 다시 계산됩니다." : "추천인이 있는 파트너의 매출을 등록하면 1~20대 추천 수수료가 자동 계산됩니다."}
           </DialogDescription>

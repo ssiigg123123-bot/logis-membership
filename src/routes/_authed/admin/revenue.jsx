@@ -4,7 +4,7 @@ import RevenueTab from "@/components/admin/RevenueTab";
 
 export const Route = createFileRoute("/_authed/admin/revenue")({
   loader: () => listAdminRevenues(),
-  head: () => ({ meta: [{ title: "물류 매출 관리 | APR GLOBAL" }] }),
+  head: () => ({ meta: [{ title: "매출 관리 | APR GLOBAL" }] }),
   component: AdminRevenueRoute,
 });
 
