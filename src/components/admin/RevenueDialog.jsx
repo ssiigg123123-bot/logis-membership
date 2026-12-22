@@ -135,7 +135,6 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               maxLength={200}
-              placeholder="예: 12월 화물 운송 매출"
             />
           </div>
           <DialogFooter>

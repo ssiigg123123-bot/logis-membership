@@ -70,7 +70,6 @@ export default function PackageDialog({ open, onOpenChange, pkg }) {
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               maxLength={80}
-              placeholder="예: 스타터 패키지"
               required
             />
           </div>
