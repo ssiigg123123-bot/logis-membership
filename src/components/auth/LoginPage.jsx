@@ -1,10 +1,7 @@
-import { Lock, LogIn, UserRound } from "lucide-react";
 import { useState } from "react";
-import { AuthLayout } from "@/components/auth/AuthLayout";
-import { AuthError, AuthLink, SubmitButton } from "@/components/auth/parts";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Loader2 } from "lucide-react";
 import { useSearch } from "@tanstack/react-router";
+import { AUTH_BUTTON_CLASS, AUTH_INPUT_CLASS, AuthErrorBox, AuthField, AuthShell } from "@/components/auth/AuthShell";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { setMemberToken } from "@/lib/member-token";
 import { loginMember } from "@/lib/server-fns";
@@ -19,7 +16,6 @@ export function goTo(path) {
 export function LoginPage() {
   const search = useSearch({ strict: false });
   const returnTo = safeReturnTo(search?.returnTo);
-  const login = loginMember;
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -32,7 +28,7 @@ export function LoginPage() {
     if (!password) return setError("비밀번호를 입력해 주세요.");
     setBusy(true);
     try {
-      const result = await login({ data: { login_id: loginId.trim(), password } });
+      const result = await loginMember({ data: { login_id: loginId.trim(), password } });
       setMemberToken(result.token);
       goTo(returnTo || (result.user?.role === "admin" ? "/admin" : "/dashboard"));
     } catch (err) {
@@ -42,46 +38,40 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout icon={LogIn} title="로그인" subtitle="아이디와 비밀번호로 로그인하세요">
-      <AuthError>{error}</AuthError>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="login-id">아이디</Label>
-          <div className="relative">
-            <UserRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              id="login-id"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoFocus
-              placeholder="아이디"
-              value={loginId}
-              onChange={(e) => setLoginId(e.target.value)}
-              className="h-12 pl-10"
-              maxLength={20}
-              required
-            />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="login-password">비밀번호</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" maxLength={64} required />
-          </div>
-          <p className="text-xs text-muted-foreground">비밀번호를 잊으셨다면 관리자에게 재설정을 요청해 주세요.</p>
-        </div>
-        <SubmitButton busy={busy} busyLabel="로그인 중...">
-          로그인
-        </SubmitButton>
+    <AuthShell active="login">
+      <AuthErrorBox>{error}</AuthErrorBox>
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <AuthField id="login-id" label="ID">
+          <input
+            id="login-id"
+            className={AUTH_INPUT_CLASS}
+            placeholder="ID를 입력하세요"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={loginId}
+            onChange={(e) => setLoginId(e.target.value)}
+            maxLength={20}
+          />
+        </AuthField>
+        <AuthField id="login-password" label="비밀번호">
+          <input
+            id="login-password"
+            type="password"
+            className={AUTH_INPUT_CLASS}
+            placeholder="비밀번호를 입력하세요"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            maxLength={64}
+          />
+        </AuthField>
+        <button type="submit" className={AUTH_BUTTON_CLASS} disabled={busy}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {busy ? "로그인 중..." : "로그인"}
+        </button>
+        <p className="text-center text-xs text-[#7d8985]">비밀번호를 잊으셨다면 관리자에게 재설정을 요청해 주세요.</p>
       </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        아직 계정이 없으신가요?{" "}
-        <AuthLink to="/register" returnTo={returnTo}>
-          회원가입
-        </AuthLink>
-      </p>
-    </AuthLayout>
+    </AuthShell>
   );
 }

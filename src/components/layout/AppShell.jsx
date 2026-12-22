@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LogOut, ShieldCheck, Truck, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
+import { BRAND_NAME, LOGO_URL } from "@/lib/brand";
 
 export default function AppShell({ user, children }) {
   const { logout } = useAuth();
@@ -17,11 +18,9 @@ export default function AppShell({ user, children }) {
       <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to={isAdmin ? "/admin" : "/dashboard"} className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Truck className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <img src={LOGO_URL} alt="" width="36" height="36" className="h-9 w-9 rounded-xl object-cover" />
             <span className="leading-tight">
-              <span className="block text-sm font-bold tracking-tight text-foreground">로지스 멤버십</span>
+              <span className="block text-sm font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
               <span className="block text-[11px] text-muted-foreground">{isAdmin ? "관리자 센터" : "파트너 센터"}</span>
             </span>
           </Link>

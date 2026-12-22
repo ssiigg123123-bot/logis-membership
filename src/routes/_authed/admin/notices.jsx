@@ -4,7 +4,7 @@ import NoticesTab from "@/components/admin/NoticesTab";
 
 export const Route = createFileRoute("/_authed/admin/notices")({
   loader: () => listAdminNotices(),
-  head: () => ({ meta: [{ title: "공지사항 관리 | 로지스 멤버십" }] }),
+  head: () => ({ meta: [{ title: "공지사항 관리 | APR GLOBAL" }] }),
   component: AdminNoticesRoute,
 });
 

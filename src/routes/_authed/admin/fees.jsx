@@ -4,7 +4,7 @@ import FeesTab from "@/components/admin/FeesTab";
 
 export const Route = createFileRoute("/_authed/admin/fees")({
   loader: () => listAdminFees(),
-  head: () => ({ meta: [{ title: "추천 수수료 관리 | 로지스 멤버십" }] }),
+  head: () => ({ meta: [{ title: "추천 수수료 관리 | APR GLOBAL" }] }),
   component: AdminFeesRoute,
 });
 

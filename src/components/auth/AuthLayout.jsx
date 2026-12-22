@@ -1,4 +1,4 @@
-import { Truck } from "lucide-react";
+import { BRAND_NAME, LOGO_URL } from "@/lib/brand";
 
 // Full-screen card shared by the auth pages; it sets its own color tokens so it stays readable under any theme.
 export function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
@@ -7,10 +7,8 @@ export function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-6 inline-flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Truck className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span className="text-base font-bold tracking-tight text-foreground">로지스 멤버십</span>
+            <img src={LOGO_URL} alt="" width="36" height="36" className="h-9 w-9 rounded-xl object-cover" />
+            <span className="text-base font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
           </div>
           <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
             <Icon className="h-7 w-7 text-primary" aria-hidden="true" />

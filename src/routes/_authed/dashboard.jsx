@@ -6,7 +6,7 @@ import PartnerDashboard from "@/components/partner/PartnerDashboard";
 
 export const Route = createFileRoute("/_authed/dashboard")({
   loader: () => getPartnerDashboard(),
-  head: () => ({ meta: [{ title: "내 파트너 페이지 | 로지스 멤버십" }] }),
+  head: () => ({ meta: [{ title: "내 파트너 페이지 | APR GLOBAL" }] }),
   component: DashboardPage,
 });
 
