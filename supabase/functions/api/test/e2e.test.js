@@ -86,15 +86,15 @@ Deno.test({
       revenue = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2026-12-01", amount: 1_000_000, description: "t" }, admin.token)).revenue;
       const fees = (await call("listAdminFees", {}, admin.token)).fees;
       const mine = fees.filter((f) => f.revenue_id === revenue.id).sort((a, b) => a.level - b.level);
-      eq(mine.map((f) => [f.beneficiary_name, f.level, f.amount]), [["Mid", 1, 200000], ["Top", 2, 15000]], "fees by level");
+      eq(mine.map((f) => [f.beneficiary_name, f.level, f.amount]), [["Mid", 1, 1600], ["Top", 2, 120]], "fees by level");
       const dash = await call("getPartnerDashboard", {}, midTok);
-      eq([dash.summary.feePending, dash.referralCount, dash.referrals[0].phone], [200000, 1, undefined], "mid dashboard");
+      eq([dash.summary.feePending, dash.referralCount, dash.referrals[0].phone], [1600, 1, undefined], "mid dashboard");
       const stats = await call("getAdminStats", {}, admin.token);
       eq([stats.totalPartners, stats.active, stats.revenueTotal], [3, 3, 1000000], "stats");
       const upd = await call("adminUpdateRevenue", { id: revenue.id, revenue_date: "2026-12-02", amount: 2_000_000, description: "t2" }, admin.token);
       eq(upd.amount, 2000000, "updated");
       const fees2 = (await call("listAdminFees", {}, admin.token)).fees.filter((f) => f.revenue_id === revenue.id).map((f) => f.amount).sort((a, b) => a - b);
-      eq(fees2, [30000, 400000], "fees recalculated");
+      eq(fees2, [240, 3200], "fees recalculated");
     });
 
     await t.step("packages, purchase requests, referral tree", async () => {

@@ -27,6 +27,11 @@ const MAX_REFERRAL_LEVELS = 20;
 const MAX_FIRST_LEVEL_RATE = 20;
 const MAX_UPPER_LEVEL_TOTAL_RATE = 10;
 const MAX_TOTAL_REFERRAL_RATE = MAX_FIRST_LEVEL_RATE + MAX_UPPER_LEVEL_TOTAL_RATE;
+// 추천 수수료 기준액: 매출 금액의 0.8%. 대수별 요율은 이 기준액에 적용합니다.
+// 예) 매출 1,000,000원 → 기준액 8,000원 → 1대 20% = 1,600원
+const FEE_BASE_RATE = 0.8;
+const feeFor = (revenueAmount, rate) => Math.round((revenueAmount * FEE_BASE_RATE * rate) / 10000 + 1e-9);
+const feeCap = (revenueAmount) => Math.floor((revenueAmount * FEE_BASE_RATE * MAX_TOTAL_REFERRAL_RATE) / 10000 + 1e-9);
 const DEFAULT_REFERRAL_RATES = [20, 1.5, 1, 1, 0.5, 0.5, 0.3, 0.3, 0.2, 0.2, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
 const PARTNER_STATUSES = ["pending", "active", "suspended"];
 
@@ -249,7 +254,7 @@ async function collectReferralChain(svcClient, partner) {
 
 async function createReferralFees(svcClient, partner, revenue, rates) {
   const chain = await collectReferralChain(svcClient, partner);
-  const cap = Math.floor((revenue.amount * MAX_TOTAL_REFERRAL_RATE) / 100);
+  const cap = feeCap(revenue.amount);
   let total = 0;
   const fees = [];
   for (let index = 0; index < chain.length; index += 1) {
@@ -258,7 +263,7 @@ async function createReferralFees(svcClient, partner, revenue, rates) {
     if (rate <= 0 || beneficiary.status !== "active") continue;
     const remaining = cap - total;
     if (remaining <= 0) break;
-    const amount = Math.min(Math.round((revenue.amount * rate) / 100), remaining);
+    const amount = Math.min(feeFor(revenue.amount, rate), remaining);
     if (amount <= 0) continue;
     total += amount;
     fees.push({
@@ -923,12 +928,12 @@ export const adminUpdateRevenue = createServerFn({ method: "POST" })
     });
 
     if (fees.length > 0) {
-      const cap = Math.floor((data.amount * MAX_TOTAL_REFERRAL_RATE) / 100);
+      const cap = feeCap(data.amount);
       let total = 0;
       const sorted = [...fees].sort((a, b) => (Number(a.level) || 1) - (Number(b.level) || 1));
       const updates = sorted.map((fee) => {
         const remaining = Math.max(cap - total, 0);
-        const amount = Math.min(Math.round((data.amount * Number(fee.rate)) / 100), remaining);
+        const amount = Math.min(feeFor(data.amount, Number(fee.rate)), remaining);
         total += amount;
         return { id: fee.id, revenue_date: data.revenue_date, revenue_amount: data.amount, amount };
       });

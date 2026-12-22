@@ -65,6 +65,8 @@ export default function ReferralRateCard({ referralRates }) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base">대수별 추천 수수료율</CardTitle>
         <CardDescription>
+          추천 수수료는 매출 금액의 0.8%를 기준액으로 하고, 이 기준액에 대수별 요율을 적용합니다. (예: 매출 1,000,000원 → 기준액 8,000원 → 1대 20% = 1,600원)
+          <br />
           1대(직접 추천)는 최대 {MAX_FIRST_RATE}%, 2~20대는 합계 {MAX_UPPER_TOTAL_RATE}% 이내로 설정합니다. 이후 등록되는 매출부터 새 요율이 적용됩니다.
         </CardDescription>
       </CardHeader>
