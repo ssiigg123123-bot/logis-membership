@@ -75,3 +75,6 @@ export const adminCreatePackage = fn("adminCreatePackage");
 export const adminUpdatePackage = fn("adminUpdatePackage");
 export const adminDeletePackage = fn("adminDeletePackage");
 export const adminUpdatePackageOrder = fn("adminUpdatePackageOrder");
+
+// 관리자 대시보드
+export const getAdminDashboard = fn("getAdminDashboard");

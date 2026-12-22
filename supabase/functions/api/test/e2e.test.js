@@ -97,6 +97,18 @@ Deno.test({
       eq(fees2, [240, 3200], "fees recalculated");
     });
 
+    await t.step("admin dashboard numbers", async () => {
+      const d = await call("getAdminDashboard", {}, admin.token);
+      eq(d.total.partners >= 3, true, "partner total");
+      eq(d.total.revenueTotal > 0, true, "revenue total");
+      eq(d.total.feeTotal, d.total.feePending + d.total.feePaid, "fee total adds up");
+      eq(d.day.newPartners, d.total.partners, "all partners created today");
+      eq(d.depthCounts[0].count >= 1, true, "top level counted");
+      eq(d.depthCounts.reduce((a, r) => a + r.count, 0), d.total.partners, "depth counts add up");
+      eq(d.depthCounts.length, 10, "10 depth groups");
+      await fails(call("getAdminDashboard", {}, midTok), "관리자");
+    });
+
     await t.step("packages, purchase requests, referral tree", async () => {
       const p1 = await call("adminCreatePackage", { name: "1,000 패키지", price: 1000 }, admin.token);
       const p2 = await call("adminCreatePackage", { name: "500 패키지", price: 500, description: "소형" }, admin.token);

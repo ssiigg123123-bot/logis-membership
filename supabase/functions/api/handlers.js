@@ -1093,3 +1093,144 @@ export const adminUpdatePackageOrder = createServerFn({ method: "POST" })
     assertAdmin(context);
     return await svc(context).entities.PackageOrder.update(data.id, { status: data.status });
   });
+// ---------------------------------------------------------------------------
+// 관리자 대시보드: 총합 현황 · 당일 현황(한국 시간 기준) · 추천 단계별 인원
+// ---------------------------------------------------------------------------
+function kstDayRangeUtc() {
+  const today = kstDateString();
+  const start = new Date(`${today}T00:00:00+09:00`);
+  const end = new Date(start.getTime() + 864e5);
+  return { today, startIso: start.toISOString(), endIso: end.toISOString() };
+}
+
+async function sumOf(entity, query, field) {
+  const result = await entity.aggregate({ query, sum: [field] });
+  return Number(result?.rows?.[0]?.[`sum_${field}`] ?? 0);
+}
+
+const DEPTH_GROUP_LIMIT = 10;
+
+async function partnerDepthCounts(svcClient) {
+  const page = await svcClient.entities.Partner.list({ sort: "created_date", limit: 5000 });
+  const partners = pageItems(page);
+  const byId = new Map(partners.map((p) => [p.id, p]));
+  const depthCache = new Map();
+  function depthOf(partner) {
+    if (depthCache.has(partner.id)) return depthCache.get(partner.id);
+    const path = [];
+    let current = partner;
+    let base = 0;
+    const seen = new Set();
+    while (current) {
+      if (depthCache.has(current.id)) {
+        base = depthCache.get(current.id);
+        break;
+      }
+      if (seen.has(current.id)) break;
+      seen.add(current.id);
+      path.push(current);
+      current = current.referrer_id ? byId.get(current.referrer_id) : null;
+    }
+    for (let i = path.length - 1; i >= 0; i -= 1) {
+      base += 1;
+      depthCache.set(path[i].id, base);
+    }
+    return depthCache.get(partner.id);
+  }
+  const counts = new Array(DEPTH_GROUP_LIMIT).fill(0);
+  for (const partner of partners) {
+    const depth = depthOf(partner);
+    counts[Math.min(depth, DEPTH_GROUP_LIMIT) - 1] += 1;
+  }
+  return counts.map((count, index) => ({
+    label: index === 0 ? "최상위 (추천인 없음)" : index === DEPTH_GROUP_LIMIT - 1 ? `${index + 1}단계 이상` : `${index + 1}단계`,
+    count,
+  }));
+}
+
+export const getAdminDashboard = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const E = svcClient.entities;
+    const { today, startIso, endIso } = kstDayRangeUtc();
+    const createdToday = { created_date: { $gte: startIso, $lt: endIso } };
+
+    const [
+      statusRows,
+      revenueTotal,
+      revenueCount,
+      feeTotal,
+      feePending,
+      feePaid,
+      orderTotal,
+      orderRows,
+      bankPending,
+      packageCount,
+      newPartnersToday,
+      revenueToday,
+      revenueCountToday,
+      feeToday,
+      feePaidToday,
+      orderTotalToday,
+      orderCountToday,
+      depthCounts,
+    ] = await Promise.all([
+      E.Partner.aggregate({ groupBy: "status" }),
+      sumOf(E.Revenue, {}, "amount"),
+      E.Revenue.count({}),
+      sumOf(E.ReferralFee, {}, "amount"),
+      sumOf(E.ReferralFee, { status: "pending" }, "amount"),
+      sumOf(E.ReferralFee, { status: "paid" }, "amount"),
+      sumOf(E.PackageOrder, {}, "price"),
+      E.PackageOrder.aggregate({ groupBy: "status" }),
+      E.Partner.count({ bank_account_pending: { $gt: "" } }),
+      E.Package.count({}),
+      E.Partner.count(createdToday),
+      sumOf(E.Revenue, { revenue_date: today }, "amount"),
+      E.Revenue.count({ revenue_date: today }),
+      sumOf(E.ReferralFee, createdToday, "amount"),
+      sumOf(E.ReferralFee, { status: "paid", paid_date: today }, "amount"),
+      sumOf(E.PackageOrder, createdToday, "price"),
+      E.PackageOrder.count(createdToday),
+      partnerDepthCounts(svcClient),
+    ]);
+
+    const partners = { pending: 0, active: 0, suspended: 0 };
+    for (const row of statusRows?.rows ?? []) {
+      if (row.status in partners) partners[row.status] = Number(row.count ?? 0);
+    }
+    const orders = { pending: 0, confirmed: 0 };
+    for (const row of orderRows?.rows ?? []) {
+      if (row.status in orders) orders[row.status] = Number(row.count ?? 0);
+    }
+
+    return {
+      today,
+      total: {
+        partners: partners.pending + partners.active + partners.suspended,
+        ...partners,
+        revenueTotal,
+        revenueCount,
+        feeTotal,
+        feePending,
+        feePaid,
+        orderTotal,
+        orderPending: orders.pending,
+        orderConfirmed: orders.confirmed,
+        bankPending,
+        packageCount,
+      },
+      day: {
+        newPartners: newPartnersToday,
+        revenue: revenueToday,
+        revenueCount: revenueCountToday,
+        fee: feeToday,
+        feePaid: feePaidToday,
+        orderTotal: orderTotalToday,
+        orderCount: orderCountToday,
+      },
+      depthCounts,
+    };
+  });

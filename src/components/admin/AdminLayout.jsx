@@ -4,7 +4,8 @@ import AdminStatCards from "./AdminStatCards";
 import PasswordChangeDialog from "./PasswordChangeDialog";
 
 const TABS = [
-  { to: "/admin", label: "파트너 관리", exact: true },
+  { to: "/admin", label: "대시보드", exact: true },
+  { to: "/admin/partners", label: "파트너 관리" },
   { to: "/admin/revenue", label: "매출" },
   { to: "/admin/fees", label: "추천 수수료" },
   { to: "/admin/packages", label: "패키지" },
@@ -12,7 +13,8 @@ const TABS = [
 ];
 
 export default function AdminLayout({ stats, user, children }) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "") || "/";
+  const onDashboard = pathname === "/admin";
 
   return (
     <div className="space-y-6">
@@ -25,7 +27,7 @@ export default function AdminLayout({ stats, user, children }) {
         <PasswordChangeDialog user={user} />
       </div>
 
-      <AdminStatCards stats={stats} />
+      {onDashboard ? null : <AdminStatCards stats={stats} />}
 
       <nav className="flex flex-wrap gap-1 rounded-xl bg-muted p-1" aria-label="관리자 메뉴">
         {TABS.map((tab) => {

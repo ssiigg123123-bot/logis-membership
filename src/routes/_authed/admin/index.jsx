@@ -1,7 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import PartnersTab from "@/components/admin/PartnersTab";
+import { getAdminDashboard } from "@/lib/server-fns";
+import AdminDashboard from "@/components/admin/AdminDashboard";
 
 export const Route = createFileRoute("/_authed/admin/")({
-  head: () => ({ meta: [{ title: "파트너 관리 | APR GLOBAL" }] }),
-  component: PartnersTab,
+  loader: () => getAdminDashboard(),
+  head: () => ({ meta: [{ title: "관리자 대시보드 | APR GLOBAL" }] }),
+  component: AdminDashboardRoute,
 });
+
+function AdminDashboardRoute() {
+  const data = Route.useLoaderData();
+  return <AdminDashboard data={data} />;
+}
