@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatWon, todayKst } from "@/lib/format";
 
 export default function RevenueDialog({ open, onOpenChange, revenue, partners }) {
@@ -18,19 +17,21 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
   const createRevenue = useServerFn(adminCreateRevenue);
   const updateRevenue = useServerFn(adminUpdateRevenue);
   const isEdit = Boolean(revenue);
-  const [form, setForm] = useState({ partner_id: "", revenue_date: "", amount: "", description: "" });
+  const [form, setForm] = useState({ login_id: "", revenue_date: "", amount: "", description: "" });
+  const typedId = form.login_id.trim().replace(/^@+/, "").toLowerCase();
+  const matched = typedId ? (partners || []).find((partner) => (partner.login_id || "").toLowerCase() === typedId) : null;
 
   useEffect(() => {
     if (!open) return;
     if (revenue) {
       setForm({
-        partner_id: revenue.partner_id || "",
+        login_id: "",
         revenue_date: revenue.revenue_date || todayKst(),
         amount: String(revenue.amount ?? ""),
         description: revenue.description || "",
       });
     } else {
-      setForm({ partner_id: "", revenue_date: todayKst(), amount: "", description: "" });
+      setForm({ login_id: "", revenue_date: todayKst(), amount: "", description: "" });
     }
   }, [open, revenue]);
 
@@ -55,8 +56,12 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
   function submit(event) {
     event.preventDefault();
     const amount = Number(String(form.amount).replaceAll(",", ""));
-    if (!isEdit && !form.partner_id) {
-      toast.error("파트너를 선택해 주세요.");
+    if (!isEdit && !typedId) {
+      toast.error("파트너 아이디를 입력해 주세요.");
+      return;
+    }
+    if (!isEdit && !matched) {
+      toast.error("입력한 아이디의 활동 중인 파트너를 찾을 수 없습니다.");
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -68,7 +73,7 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
       return;
     }
     mutation.mutate({
-      partner_id: form.partner_id,
+      partner_id: isEdit ? revenue.partner_id : matched.id,
       revenue_date: form.revenue_date,
       amount: Math.round(amount),
       description: form.description.trim(),
@@ -86,26 +91,29 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="revenue-partner">파트너</Label>
+            <Label htmlFor="revenue-partner">{isEdit ? "파트너" : "파트너 아이디"}</Label>
             {isEdit ? (
               <Input id="revenue-partner" value={revenue?.partner_name || ""} disabled />
-            ) : partners.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                승인된 파트너가 없습니다. 먼저 파트너 관리에서 파트너를 승인해 주세요.
-              </p>
             ) : (
-              <Select value={form.partner_id} onValueChange={(value) => setForm({ ...form, partner_id: value })}>
-                <SelectTrigger id="revenue-partner">
-                  <SelectValue placeholder="파트너 선택" />
-                </SelectTrigger>
-                <SelectContent>
-                  {partners.map((partner) => (
-                    <SelectItem key={partner.id} value={partner.id}>
-                      {partner.name} ({partner.referral_code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <>
+                <Input
+                  id="revenue-partner"
+                  value={form.login_id}
+                  onChange={(e) => setForm({ ...form, login_id: e.target.value })}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={40}
+                  required
+                />
+                {typedId ? (
+                  matched ? (
+                    <p className="text-xs text-emerald-700">{matched.name} ({matched.login_id})</p>
+                  ) : (
+                    <p className="text-xs text-destructive">활동 중인 파트너 중에 이 아이디가 없습니다.</p>
+                  )
+                ) : null}
+              </>
             )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
