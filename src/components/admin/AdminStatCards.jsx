@@ -5,7 +5,7 @@ import { formatWon } from "@/lib/format";
 export default function AdminStatCards({ stats }) {
   const items = [
     {
-      label: "전체 파트너",
+      label: "전체 회원",
       value: `${stats.totalPartners}명`,
       hint: `활동 중 ${stats.active}명 · 승인 대기 ${stats.pending}명`,
       icon: Users,

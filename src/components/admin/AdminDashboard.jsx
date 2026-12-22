@@ -62,7 +62,7 @@ export default function AdminDashboard({ data }) {
   const num = (n) => `${(Number(n) || 0).toLocaleString("ko-KR")}`;
 
   const totalTiles = [
-    { icon: Users, label: "총 파트너", value: `${num(total.partners)}명`, note: `활동 ${num(total.active)} · 대기 ${num(total.pending)} · 정지 ${num(total.suspended)}`, tone: "green" },
+    { icon: Users, label: "총 회원", value: `${num(total.partners)}명`, note: `활동 ${num(total.active)} · 대기 ${num(total.pending)} · 정지 ${num(total.suspended)}`, tone: "green" },
     { icon: Clock, label: "승인 대기", value: `${num(total.pending)}명`, note: total.pending > 0 ? "승인 처리가 필요합니다" : "대기 중인 신청 없음", tone: "amber", alert: total.pending > 0 },
     { icon: TrendingUp, label: "누적 매출", value: formatWon(total.revenueTotal), note: `${num(total.revenueCount)}건`, tone: "blue" },
     { icon: Receipt, label: "총 추천수당", value: formatWon(total.feeTotal), note: "매출 0.8% 기준액에서 발생", tone: "violet" },
