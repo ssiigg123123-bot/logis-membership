@@ -4,17 +4,17 @@ import PackageCard from "./PackageCard";
 import PackageOrderList from "./PackageOrderList";
 
 function DepositInfo({ account }) {
-  if (!account || (!account.bank && !account.account_number)) return null;
+  // 예전에 따로 저장한 은행·계좌·예금주가 있으면 함께 보여줍니다.
+  const legacy = [account?.bank, account?.account_number, account?.holder].filter(Boolean).join(" · ");
+  if (!account?.note && !legacy) return null;
   return (
     <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
       <p className="flex items-center gap-2 text-sm font-bold text-foreground">
         <Landmark className="h-4 w-4 text-cyan" aria-hidden="true" />
-        입금처 안내
+        입금 안내
       </p>
-      <p className="num mt-2 text-sm text-foreground">
-        {[account.bank, account.account_number, account.holder].filter(Boolean).join(" · ")}
-      </p>
-      {account.note ? <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{account.note}</p> : null}
+      {legacy ? <p className="num mt-2 text-sm text-foreground">{legacy}</p> : null}
+      {account.note ? <p className="mt-2 whitespace-pre-line text-sm text-foreground">{account.note}</p> : null}
     </div>
   );
 }
