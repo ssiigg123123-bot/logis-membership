@@ -23,7 +23,9 @@ export async function dispatch({ fn, data, token }) {
     for (const kind of kinds) {
       if (kind === "user") {
         if (!auth) throw unauthorized();
-        context.user = { id: auth.account.id, email: auth.account.login_id, role: auth.account.role };
+        const staff = auth.account.role === "staff";
+        // 부관리자(staff)는 관리자 화면을 쓰되 staff 표시로 일부 기능(관리자 비밀번호 등)을 막습니다.
+        context.user = { id: auth.account.id, email: auth.account.login_id, role: staff ? "admin" : auth.account.role, staff };
       } else if (kind === "member") {
         if (!auth || auth.account.role !== "member" || !auth.partner) throw unauthorized();
         context.member = auth;

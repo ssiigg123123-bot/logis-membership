@@ -147,7 +147,7 @@ export async function resolveSession(svcClient, token) {
   }
   const account = await svcClient.entities.MemberAccount.get(session.account_id).catch(() => null);
   if (!account) return null;
-  if (account.role === "admin") return { session, account, partner: null, tokenHash };
+  if (account.role === "admin" || account.role === "staff") return { session, account, partner: null, tokenHash };
   if (!account.partner_id) return null;
   const partner = await svcClient.entities.Partner.get(account.partner_id).catch(() => null);
   if (!partner) return null;

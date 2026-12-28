@@ -13,6 +13,7 @@ const TABLES = {
   BankAccountLog: "bank_account_logs",
   Package: "packages",
   PackageOrder: "package_orders",
+  Withdrawal: "withdrawals",
 };
 
 let sqlClient = null;

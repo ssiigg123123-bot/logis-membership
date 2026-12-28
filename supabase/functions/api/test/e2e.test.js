@@ -44,18 +44,18 @@ Deno.test({
     await t.step("admin creates top partner, members register in a chain", async () => {
       top = await call("adminCreatePartner", { login_id: "topuser", password: "pass1234", name: "Top", status: "active", telegram_id: "@TopTG" }, admin.token);
       if (!/^[A-Z2-9]{8}$/.test(top.referral_code)) throw new Error("random code " + top.referral_code);
-      await fails(call("registerMember", { referral_code: "", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg" }), "추천코드");
+      await fails(call("registerMember", { referral_code: "", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg" }), "추천인 아이디");
       await fails(call("registerMember", { referral_code: "NOPE1234", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg" }), "찾을 수 없");
-      const r = await call("registerMember", { referral_code: top.referral_code.toLowerCase(), login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "@MidTG" });
+      const r = await call("registerMember", { referral_code: "TOPUSER", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "@MidTG" });
       midTok = r.token;
       mid = (await call("getPartnerDashboard", {}, midTok)).partner;
       eq([mid.status, mid.referrer_id, mid.telegram_id, mid.memo], ["pending", top.id, "midtg", undefined], "mid pending, memo hidden");
-      await fails(call("registerMember", { referral_code: top.referral_code, login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "이미 사용 중");
-      await fails(call("registerMember", { referral_code: top.referral_code, login_id: "admin", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "사용할 수 없는");
+      await fails(call("registerMember", { referral_code: "topuser", login_id: "midman", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "이미 사용 중");
+      await fails(call("registerMember", { referral_code: "topuser", login_id: "admin", password: "pass1234", phone: "010-1111-2222", telegram_id: "midtg2" }), "사용할 수 없는");
       // 승인 전 파트너의 코드로는 가입 불가
-      await fails(call("registerMember", { referral_code: mid.referral_code, login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" }), "승인된");
+      await fails(call("registerMember", { referral_code: "midman", login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" }), "승인된");
       await call("adminUpdatePartner", { id: mid.id, name: "Mid", phone: mid.phone, telegram_id: mid.telegram_id, bank_account: "", status: "active", memo: "vip" }, admin.token);
-      const r2 = await call("registerMember", { referral_code: mid.referral_code, login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" });
+      const r2 = await call("registerMember", { referral_code: "midman", login_id: "lowman", password: "pass1234", phone: "01022223333", telegram_id: "lowtg" });
       lowTok = r2.token;
       low = (await call("getPartnerDashboard", {}, lowTok)).partner;
       await call("adminUpdatePartner", { id: low.id, name: "Low", phone: low.phone, telegram_id: "lowtg", bank_account: "", status: "active", memo: "" }, admin.token);
@@ -83,15 +83,15 @@ Deno.test({
 
     let revenue;
     await t.step("revenue creates 20-level fees", async () => {
-      revenue = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2026-12-01", amount: 1_000_000, description: "t" }, admin.token)).revenue;
+      revenue = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2099-12-01", amount: 1_000_000, description: "t" }, admin.token)).revenue;
       const fees = (await call("listAdminFees", {}, admin.token)).fees;
       const mine = fees.filter((f) => f.revenue_id === revenue.id).sort((a, b) => a.level - b.level);
       eq(mine.map((f) => [f.beneficiary_name, f.level, f.amount]), [["Mid", 1, 1600], ["Top", 2, 120]], "fees by level");
       const dash = await call("getPartnerDashboard", {}, midTok);
-      eq([dash.summary.feePending, dash.referralCount, dash.referrals[0].phone], [1600, 1, undefined], "mid dashboard");
+      eq([dash.fees.length, dash.summary.referralCount], [0, 1], "mid dashboard: pending fee hidden from member");
       const stats = await call("getAdminStats", {}, admin.token);
       eq([stats.totalPartners, stats.active, stats.revenueTotal], [3, 3, 1000000], "stats");
-      const upd = await call("adminUpdateRevenue", { id: revenue.id, revenue_date: "2026-12-02", amount: 2_000_000, description: "t2" }, admin.token);
+      const upd = await call("adminUpdateRevenue", { id: revenue.id, revenue_date: "2099-12-02", amount: 2_000_000, description: "t2" }, admin.token);
       eq(upd.amount, 2000000, "updated");
       const fees2 = (await call("listAdminFees", {}, admin.token)).fees.filter((f) => f.revenue_id === revenue.id).map((f) => f.amount).sort((a, b) => a - b);
       eq(fees2, [240, 3200], "fees recalculated");
@@ -117,7 +117,7 @@ Deno.test({
       eq(updated.description, "기본", "package updated");
       const dash = await call("getPartnerDashboard", {}, midTok);
       eq(dash.packages.map((p) => p.price), [500, 1000], "packages sorted by price");
-      eq(dash.referralTree.children[0].name, "Low", "tree has low under mid");
+      eq((await call("getMyGenealogy", {}, midTok)).nodes[1].name, "Low", "genealogy has low under mid");
       const order = await call("requestPackagePurchase", { package_id: p2.id }, midTok);
       eq([order.status, order.price, order.login_id], ["pending", 500, "midman"], "order pending");
       await fails(call("requestPackagePurchase", { package_id: "nope" }, midTok), "찾을 수 없");
@@ -182,7 +182,7 @@ Deno.test({
       await call("adminUpdateReferralRates", { referral_rates: rates }, admin.token);
       eq((await call("getPartnerDashboard", {}, midTok)).referralRates[0], 10, "rates saved");
       await fails(call("adminDeleteRevenue", { id: revenue.id }, admin.token), "지급 완료");
-      const fresh = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2026-12-03", amount: 500000 }, admin.token)).revenue;
+      const fresh = (await call("adminCreateRevenue", { partner_id: low.id, revenue_date: "2099-12-03", amount: 500000 }, admin.token)).revenue;
       await call("adminDeleteRevenue", { id: fresh.id }, admin.token);
       eq((await sql`select count(*)::int as n from referral_fees where revenue_id = ${fresh.id}`)[0].n, 0, "fees deleted");
       await call("logoutMember", {}, midTok);

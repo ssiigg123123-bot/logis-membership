@@ -81,17 +81,12 @@ async function generateUniqueReferralCode(svcClient) {
   throw new Error("추천코드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
 }
 
+// 추천인은 회원 아이디(로그인 아이디)로만 찾습니다. 예전 추천코드는 받지 않습니다.
 async function findPartnerByCode(svcClient, code) {
-  const input = String(code || "").trim();
+  const input = String(code || "").trim().toLowerCase();
   if (!input) return null;
-  // 새 코드는 대문자, 예전 코드(이메일)는 소문자로 저장되어 있습니다.
-  const variants = [...new Set([input.toUpperCase(), input.toLowerCase(), input])];
-  for (const variant of variants) {
-    const page = await svcClient.entities.Partner.filter({ referral_code: variant }, { limit: 1 });
-    const found = pageItems(page)[0];
-    if (found) return found;
-  }
-  return null;
+  const page = await svcClient.entities.Partner.filter({ login_id: input }, { limit: 1 });
+  return pageItems(page)[0] || null;
 }
 
 async function getAdminUserIds(svcClient) {
@@ -104,8 +99,8 @@ async function resolveReferrer(svcClient, codeInput) {
   const code = String(codeInput || "").trim();
   if (!code) return null;
   const referrer = await findPartnerByCode(svcClient, code);
-  if (!referrer) throw new Error("입력한 추천코드를 찾을 수 없습니다.");
-  if (referrer.status !== "active") throw new Error("승인된 파트너의 추천코드만 사용할 수 있습니다.");
+  if (!referrer) throw new Error("입력한 추천인 아이디를 찾을 수 없습니다.");
+  if (referrer.status !== "active") throw new Error("승인된 회원만 추천인으로 입력할 수 있습니다.");
   if (referrer.user_id) {
     const adminIds = await getAdminUserIds(svcClient);
     if (adminIds.has(referrer.user_id)) throw new Error("관리자 계정은 추천인으로 선택할 수 없습니다.");
@@ -166,7 +161,7 @@ async function getReferralOptions(svcClient) {
     getAdminUserIds(svcClient),
   ]);
   return pageItems(page)
-    .filter((partner) => !partner.user_id || !adminIds.has(partner.user_id))
+    .filter((partner) => partner.login_id && (!partner.user_id || !adminIds.has(partner.user_id)))
     .map((partner) => ({
       id: partner.id,
       name: partner.name,
@@ -185,7 +180,8 @@ function memberPartnerView(partner) {
 }
 
 function publicAdmin(account) {
-  return { id: account.id, role: "admin", kind: "admin", login_id: account.login_id, full_name: account.login_id, email: account.login_id };
+  const staff = account.role === "staff";
+  return { id: account.id, role: "admin", kind: staff ? "staff" : "admin", staff, login_id: account.login_id, full_name: account.login_id, email: account.login_id };
 }
 
 function publicMember(partner, account) {
@@ -238,29 +234,34 @@ async function findFeesByRevenue(svcClient, revenueId) {
   return pageItems(page);
 }
 
+// 위로 올라가며 "활동 중"인 추천인만 최대 20명 모읍니다.
+// 승인 대기·이용 정지 회원은 건너뛰고, 그 위의 활동 회원이 그 대수를 받습니다(압축).
+const MAX_CHAIN_WALK = 200;
 async function collectReferralChain(svcClient, partner) {
   const chain = [];
   const visited = new Set([partner.id]);
   let current = partner;
-  while (chain.length < MAX_REFERRAL_LEVELS && current.referrer_id && !visited.has(current.referrer_id)) {
+  let steps = 0;
+  while (chain.length < MAX_REFERRAL_LEVELS && steps < MAX_CHAIN_WALK && current.referrer_id && !visited.has(current.referrer_id)) {
     const referrer = await svcClient.entities.Partner.get(current.referrer_id).catch(() => null);
     if (!referrer) break;
     visited.add(referrer.id);
-    chain.push(referrer);
+    steps += 1;
+    if (referrer.status === "active") chain.push(referrer);
     current = referrer;
   }
   return chain;
 }
 
 async function createReferralFees(svcClient, partner, revenue, rates) {
-  const chain = await collectReferralChain(svcClient, partner);
+  const chain = (await collectReferralChain(svcClient, partner)).slice(0, MAX_REFERRAL_LEVELS);
   const cap = feeCap(revenue.amount);
   let total = 0;
   const fees = [];
   for (let index = 0; index < chain.length; index += 1) {
     const beneficiary = chain[index];
     const rate = rates[index] ?? 0;
-    if (rate <= 0 || beneficiary.status !== "active") continue;
+    if (rate <= 0) continue;
     const remaining = cap - total;
     if (remaining <= 0) break;
     const amount = Math.min(feeFor(revenue.amount, rate), remaining);
@@ -278,12 +279,176 @@ async function createReferralFees(svcClient, partner, revenue, rates) {
       level: index + 1,
       rate,
       amount,
+      kind: "referral",
       status: "pending",
       paid_date: "",
     });
   }
   if (fees.length === 0) return [];
   return await svcClient.entities.ReferralFee.bulkCreate(fees);
+}
+
+// ---------------------------------------------------------------------------
+// 자정 정산: 추천 수당은 생긴 날(한국 시간) 밤 12시에 지급 완료로 바뀝니다.
+// 화면을 열 때마다 지난 날짜의 지급 대기 수당을 정리합니다.
+// ---------------------------------------------------------------------------
+const DAY_MS = 86_400_000;
+function kstDateOf(value) {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : kstDateString(d);
+}
+function addDays(dateString, days) {
+  const d = new Date(`${dateString}T00:00:00Z`);
+  return new Date(d.getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+function daysBetween(from, to) {
+  return Math.round((new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / DAY_MS);
+}
+
+async function settleDueFees(svcClient) {
+  const today = kstDateString();
+  const startIso = new Date(`${today}T00:00:00+09:00`).toISOString();
+  const due = await svcClient.entities.ReferralFee.filter({ status: "pending", created_date: { $lt: startIso } }, { limit: 5000 });
+  const updates = pageItems(due).map((fee) => ({ id: fee.id, status: "paid", paid_date: addDays(kstDateOf(fee.created_date), 1) }));
+  if (updates.length) await svcClient.entities.ReferralFee.bulkUpdate(updates);
+  return updates.length;
+}
+
+// ---------------------------------------------------------------------------
+// 배당금: 매출을 일으킨 회원에게 매출 금액 × 일 배당률을 매출 당일부터 매일 밤 12시에 지급.
+// 누적 지급액이 매출 금액의 300%가 되면 멈춥니다. 주말 포함. 저장하지 않고 매출 기록으로 계산합니다.
+// 배당률을 바꾸면 바꾼 날부터 모든 매출에 적용됩니다 (이력: [{from, rate}]).
+// ---------------------------------------------------------------------------
+const DEFAULT_DIVIDEND_RATE = 0.8;
+const MAX_DIVIDEND_RATE = 10;
+const DIVIDEND_CAP_RATE = 300;
+const DIVIDEND_HISTORY_KEY = "dividend_rate_history";
+const DEFAULT_DIVIDEND_HISTORY = [{ from: "2000-01-01", rate: DEFAULT_DIVIDEND_RATE }];
+
+function normalizeDividendHistory(list) {
+  const items = (Array.isArray(list) ? list : [])
+    .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item?.from) && Number.isFinite(Number(item?.rate)) && Number(item.rate) >= 0)
+    .map((item) => ({ from: item.from, rate: Number(item.rate) }))
+    .sort((a, b) => a.from.localeCompare(b.from));
+  return items.length ? items : DEFAULT_DIVIDEND_HISTORY;
+}
+
+async function getDividendHistory(svcClient) {
+  const page = await svcClient.entities.AppSetting.filter({ key: DIVIDEND_HISTORY_KEY }, { limit: 1 });
+  const stored = pageItems(page)[0]?.value;
+  try {
+    return normalizeDividendHistory(stored ? JSON.parse(stored) : null);
+  } catch {
+    return DEFAULT_DIVIDEND_HISTORY;
+  }
+}
+
+function dividendRateOn(history, date) {
+  let rate = history[0]?.rate ?? DEFAULT_DIVIDEND_RATE;
+  for (const item of history) if (item.from <= date) rate = item.rate;
+  return rate;
+}
+
+const dailyAmount = (amount, rate) => Math.round((Number(amount) * rate) / 100 + 1e-9);
+
+// 오늘 기준: paid = 어제까지 지급된 누적, today = 오늘 밤 지급 예정, cap = 한도
+function dividendInfo(revenue, today, history) {
+  const amount = Number(revenue.amount) || 0;
+  const cap = Math.floor((amount * DIVIDEND_CAP_RATE) / 100 + 1e-9);
+  const start = String(revenue.revenue_date || "");
+  if (!amount || !/^\d{4}-\d{2}-\d{2}$/.test(start) || start > today) {
+    return { paid: 0, today: 0, cap, days: 0, completed: false, started: false };
+  }
+  let paid = 0;
+  let days = 0;
+  // 지급된 날: start ~ 어제. 배당률 구간별로 계산합니다.
+  const lastPaid = addDays(today, -1);
+  if (start <= lastPaid) {
+    const points = [start, ...history.map((h) => h.from).filter((f) => f > start && f <= lastPaid)];
+    for (let i = 0; i < points.length && paid < cap; i += 1) {
+      const segStart = points[i];
+      const segEnd = i + 1 < points.length ? addDays(points[i + 1], -1) : lastPaid;
+      const n = daysBetween(segStart, segEnd) + 1;
+      const perDay = dailyAmount(amount, dividendRateOn(history, segStart));
+      if (perDay <= 0) continue;
+      const room = cap - paid;
+      const fullDays = Math.min(n, Math.floor(room / perDay));
+      paid += fullDays * perDay;
+      days += fullDays;
+      if (fullDays < n && paid < cap) {
+        paid = cap; // 마지막 날은 남은 한도만큼만
+        days += 1;
+      }
+    }
+  }
+  paid = Math.min(paid, cap);
+  const completed = paid >= cap;
+  const todayAmount = completed ? 0 : Math.min(dailyAmount(amount, dividendRateOn(history, today)), cap - paid);
+  return { paid, today: todayAmount, cap, days, completed, started: true };
+}
+
+function withDividend(revenue, today, history) {
+  return { ...revenue, dividend: dividendInfo(revenue, today, history) };
+}
+
+function dividendTotals(revenues, today, history) {
+  let paid = 0;
+  let todayTotal = 0;
+  let paidToday = 0;
+  const yesterday = addDays(today, -1);
+  for (const revenue of revenues) {
+    const info = dividendInfo(revenue, today, history);
+    paid += info.paid;
+    todayTotal += info.today;
+    // 오늘 0시에 지급된 금액(어제분)
+    paidToday += info.paid - dividendInfo(revenue, yesterday, history).paid;
+  }
+  return { paid, today: todayTotal, paidToday };
+}
+
+async function partnerRevenues(svcClient, partnerId) {
+  return pageItems(await svcClient.entities.Revenue.filter({ partner_id: partnerId }, { sort: "-revenue_date", limit: 2000 }));
+}
+
+// 출금 가능 금액 = 지급 완료 수당(추천·수동) + 지급된 배당금 − (출금 대기 + 출금 완료)
+async function withdrawableBalance(svcClient, partnerId, revenues, history) {
+  const today = kstDateString();
+  const [feePaid, withdrawn] = await Promise.all([
+    feeSum(svcClient, { beneficiary_partner_id: partnerId, status: "paid" }),
+    sumOf(svcClient.entities.Withdrawal, { partner_id: partnerId, status: { $in: ["pending", "completed"] } }, "amount"),
+  ]);
+  const dividendPaid = dividendTotals(revenues, today, history).paid;
+  return { feePaid, dividendPaid, withdrawn, balance: Math.max(0, Math.round(feePaid + dividendPaid - withdrawn)) };
+}
+
+async function getSettingJson(svcClient, key, fallback) {
+  const page = await svcClient.entities.AppSetting.filter({ key }, { limit: 1 });
+  const stored = pageItems(page)[0]?.value;
+  try {
+    return stored ? JSON.parse(stored) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function setSettingJson(svcClient, key, value) {
+  const text = JSON.stringify(value);
+  const page = await svcClient.entities.AppSetting.filter({ key }, { limit: 1 });
+  const existing = pageItems(page)[0];
+  if (existing) return await svcClient.entities.AppSetting.update(existing.id, { value: text });
+  return await svcClient.entities.AppSetting.create({ key, value: text });
+}
+
+const DEPOSIT_KEY = "deposit_account";
+const EMPTY_DEPOSIT = { bank: "", account_number: "", holder: "", note: "" };
+async function getDepositAccount(svcClient) {
+  const value = await getSettingJson(svcClient, DEPOSIT_KEY, EMPTY_DEPOSIT);
+  return { ...EMPTY_DEPOSIT, ...(value && typeof value === "object" ? value : {}) };
+}
+
+function assertOwner(context) {
+  assertAdmin(context);
+  if (context.user?.staff) throw Object.assign(new Error("최고관리자만 할 수 있습니다."), { status: 403 });
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +476,7 @@ export const registerMember = createServerFn({ method: "POST" })
     const problem =
       validateLoginId(loginId) || validatePassword(data.password) || validatePhone(phone) || validateTelegramId(telegramId);
     if (problem) throw new Error(problem);
-    if (REFERRAL_CODE_REQUIRED && !data.referral_code.trim()) throw new Error("추천코드를 입력해 주세요.");
+    if (REFERRAL_CODE_REQUIRED && !data.referral_code.trim()) throw new Error("추천인 아이디를 입력해 주세요.");
 
     const referrer = await resolveReferrer(svcClient, data.referral_code);
     const { account, partner } = await createMemberWithPartner(svcClient, {
@@ -326,7 +491,7 @@ export const registerMember = createServerFn({ method: "POST" })
         bank_account: "",
         referrer_id: referrer?.id ?? "",
         referrer_name: referrer?.name ?? "",
-        referrer_code: referrer?.referral_code ?? "",
+        referrer_code: referrer?.login_id ?? "",
         created_by_admin: false,
         status: "pending",
         memo: "",
@@ -362,7 +527,7 @@ export const loginMember = createServerFn({ method: "POST" })
       });
       throw new Error(lock ? `비밀번호를 ${MAX_FAILED_LOGINS}회 틀려 ${LOCK_MINUTES}분간 잠겼습니다.` : failMessage);
     }
-    if (account.role === "admin") {
+    if (account.role === "admin" || account.role === "staff") {
       await svcClient.entities.MemberAccount.update(account.id, {
         failed_count: 0,
         locked_until: "",
@@ -372,7 +537,7 @@ export const loginMember = createServerFn({ method: "POST" })
       return { token, user: publicAdmin(account) };
     }
     const partner = account.partner_id ? await svcClient.entities.Partner.get(account.partner_id).catch(() => null) : null;
-    if (!partner) throw new Error("연결된 파트너 정보가 없습니다. 관리자에게 문의해 주세요.");
+    if (!partner) throw new Error("연결된 회원 정보가 없습니다. 관리자에게 문의해 주세요.");
     await svcClient.entities.MemberAccount.update(account.id, {
       failed_count: 0,
       locked_until: "",
@@ -387,7 +552,7 @@ export const getMemberMe = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const auth = context.auth;
     if (!auth) return null;
-    if (auth.account.role === "admin") return publicAdmin(auth.account);
+    if (auth.account.role === "admin" || auth.account.role === "staff") return publicAdmin(auth.account);
     return auth.partner ? publicMember(auth.partner, auth.account) : null;
   });
 
@@ -434,6 +599,7 @@ export const changeMyPassword = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const svcClient = svc(context);
     const { account, session } = context.auth;
+    if (account.role === "staff") throw Object.assign(new Error("부관리자 비밀번호는 최고관리자가 설정 화면에서 바꿉니다."), { status: 403 });
     if (!(await verifyPassword(data.current_password, account.password_hash))) throw new Error("현재 비밀번호가 올바르지 않습니다.");
     const problem = validatePassword(data.new_password);
     if (problem) throw new Error(problem);
@@ -550,50 +716,56 @@ export const getPartnerDashboard = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const svcClient = svc(context);
     const partner = memberPartnerView(context.member.partner);
-    const referralRates = await getReferralRates(svcClient);
-    const noticePage = await svcClient.entities.Notice.list({ sort: "-created_date", limit: 10 });
+    const [referralRates, noticePage, depositAccount] = await Promise.all([
+      getReferralRates(svcClient),
+      svcClient.entities.Notice.list({ sort: "-created_date", limit: 10 }),
+      getDepositAccount(svcClient),
+    ]);
     const notices = pageItems(noticePage);
     if (partner.status !== "active") {
-      return { partner, referralRates, notices, summary: null, revenues: [], fees: [], referrals: [], referralCount: 0, monthLabel: "", packages: [], packageOrders: [], referralTree: null };
+      return { partner, referralRates, notices, depositAccount, summary: null, revenues: [], fees: [], withdrawals: [], monthLabel: "", packages: [], packageOrders: [] };
     }
+    await settleDueFees(svcClient);
 
+    const today = kstDateString();
     const { start, end, label } = kstMonthRange();
-    const [revenuePage, feePage, referralPage, referralCount, revenueTotal, revenueCount, monthRevenue, feePending, feePaid, packagePage, orderPage, referralTree] = await Promise.all([
-      svcClient.entities.Revenue.filter({ partner_id: partner.id }, { sort: "-revenue_date", limit: 100 }),
-      svcClient.entities.ReferralFee.filter({ beneficiary_partner_id: partner.id }, { sort: "-created_date", limit: 100 }),
-      svcClient.entities.Partner.filter({ referrer_id: partner.id }, { sort: "-created_date", limit: 100 }),
-      svcClient.entities.Partner.count({ referrer_id: partner.id }),
-      revenueSum(svcClient, { partner_id: partner.id }),
-      svcClient.entities.Revenue.count({ partner_id: partner.id }),
+    const [history, revenues, feePage, monthRevenue, packagePage, orderPage, withdrawalPage, referralCount] = await Promise.all([
+      getDividendHistory(svcClient),
+      partnerRevenues(svcClient, partner.id),
+      // 회원에게는 지급 완료된 수당만 보여줍니다 (지급 대기는 관리자만).
+      svcClient.entities.ReferralFee.filter({ beneficiary_partner_id: partner.id, status: "paid" }, { sort: "-created_date", limit: 200 }),
       revenueSum(svcClient, { partner_id: partner.id, revenue_date: { $gte: start, $lte: end } }),
-      feeSum(svcClient, { beneficiary_partner_id: partner.id, status: "pending" }),
-      feeSum(svcClient, { beneficiary_partner_id: partner.id, status: "paid" }),
       svcClient.entities.Package.list({ sort: "price", limit: 100 }),
       svcClient.entities.PackageOrder.filter({ partner_id: partner.id }, { sort: "-created_date", limit: 100 }),
-      buildReferralTree(svcClient, partner),
+      svcClient.entities.Withdrawal.filter({ partner_id: partner.id }, { sort: "-created_date", limit: 100 }),
+      svcClient.entities.Partner.count({ referrer_id: partner.id }),
     ]);
-
-    // 하위 회원은 이름·가입일·상태만 보여줍니다 (연락처·계좌는 제외).
-    const referrals = pageItems(referralPage).map((item) => ({
-      id: item.id,
-      name: item.name,
-      status: item.status,
-      created_date: item.created_date,
-    }));
+    const balance = await withdrawableBalance(svcClient, partner.id, revenues, history);
+    const div = dividendTotals(revenues, today, history);
+    const revenueTotal = revenues.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
     return {
       partner,
       referralRates,
       monthLabel: label,
-      summary: { revenueTotal, revenueCount, monthRevenue, feePending, feePaid },
-      revenues: pageItems(revenuePage),
+      depositAccount,
+      summary: {
+        revenueTotal,
+        revenueCount: revenues.length,
+        monthRevenue,
+        feePaid: balance.feePaid,
+        dividendPaid: div.paid,
+        dividendDaily: div.today,
+        withdrawn: balance.withdrawn,
+        withdrawable: balance.balance,
+        referralCount,
+      },
+      revenues: revenues.slice(0, 100).map((r) => withDividend(r, today, history)),
       fees: pageItems(feePage),
-      referrals,
-      referralCount,
+      withdrawals: pageItems(withdrawalPage),
       notices,
       packages: pageItems(packagePage),
       packageOrders: pageItems(orderPage),
-      referralTree,
     };
   });
 
@@ -602,11 +774,13 @@ export const getAdminStats = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     assertAdmin(context);
     const svcClient = svc(context);
-    const [statusRows, revenueTotal, feePending, feePaid] = await Promise.all([
+    await settleDueFees(svcClient);
+    const [statusRows, revenueTotal, feePending, feePaid, withdrawalPending] = await Promise.all([
       svcClient.entities.Partner.aggregate({ groupBy: "status" }),
       revenueSum(svcClient, {}),
       feeSum(svcClient, { status: "pending" }),
       feeSum(svcClient, { status: "paid" }),
+      svcClient.entities.Withdrawal.count({ status: "pending" }),
     ]);
     const counts = { pending: 0, active: 0, suspended: 0 };
     for (const row of statusRows?.rows ?? []) {
@@ -618,6 +792,7 @@ export const getAdminStats = createServerFn({ method: "GET" })
       revenueTotal,
       feePending,
       feePaid,
+      withdrawalPending,
     };
   });
 
@@ -625,8 +800,10 @@ export const listAdminRevenues = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertAdmin(context);
-    const page = await svc(context).entities.Revenue.list({ sort: "-revenue_date", limit: 200 });
-    return pageItems(page);
+    const svcClient = svc(context);
+    const [page, history] = await Promise.all([svcClient.entities.Revenue.list({ sort: "-revenue_date", limit: 500 }), getDividendHistory(svcClient)]);
+    const today = kstDateString();
+    return pageItems(page).map((r) => withDividend(r, today, history));
   });
 
 export const listAdminFees = createServerFn({ method: "GET" })
@@ -634,8 +811,9 @@ export const listAdminFees = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     assertAdmin(context);
     const svcClient = svc(context);
+    await settleDueFees(svcClient);
     const [feesPage, referralRates] = await Promise.all([
-      svcClient.entities.ReferralFee.list({ sort: "-created_date", limit: 200 }),
+      svcClient.entities.ReferralFee.list({ sort: "-created_date", limit: 500 }),
       getReferralRates(svcClient),
     ]);
     return { fees: pageItems(feesPage), referralRates };
@@ -793,7 +971,7 @@ export const adminCreatePartner = createServerFn({ method: "POST" })
         bank_account: data.bank_account,
         referrer_id: referrer?.id ?? "",
         referrer_name: referrer?.name ?? "",
-        referrer_code: referrer?.referral_code ?? "",
+        referrer_code: referrer?.login_id ?? "",
         created_by_admin: true,
         status: data.status,
         memo: data.memo,
@@ -875,7 +1053,7 @@ export const adminCreateRevenue = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      partner_id: z.string().min(1, "파트너를 선택해 주세요."),
+      partner_id: z.string().min(1, "회원을 선택해 주세요."),
       revenue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "날짜를 확인해 주세요."),
       amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000),
       description: z.string().trim().max(200).optional().default(""),
@@ -885,7 +1063,7 @@ export const adminCreateRevenue = createServerFn({ method: "POST" })
     assertAdmin(context);
     const svcClient = svc(context);
     const partner = await svcClient.entities.Partner.get(data.partner_id);
-    if (partner.status !== "active") throw new Error("승인된 파트너에게만 매출을 등록할 수 있습니다.");
+    if (partner.status !== "active") throw new Error("승인된 회원에게만 매출을 등록할 수 있습니다.");
 
     const revenue = await svcClient.entities.Revenue.create({
       partner_id: partner.id,
@@ -916,9 +1094,13 @@ export const adminUpdateRevenue = createServerFn({ method: "POST" })
     assertAdmin(context);
     const svcClient = svc(context);
     const revenue = await svcClient.entities.Revenue.get(data.id);
+    const history = await getDividendHistory(svcClient);
+    const today = kstDateString();
+    if (dividendInfo(revenue, today, history).paid > 0) throw new Error("이미 배당금이 지급된 매출은 수정할 수 없습니다.");
+    if (data.revenue_date < today) throw new Error("매출일을 오늘 이전으로 바꾸면 배당금이 바로 지급되므로 바꿀 수 없습니다.");
     const fees = await findFeesByRevenue(svcClient, revenue.id);
     if (fees.some((fee) => fee.status === "paid")) {
-      throw new Error("이미 지급 완료된 추천 수수료가 있어 매출을 수정할 수 없습니다.");
+      throw new Error("이미 지급 완료된 추천 수당이 있어 매출을 수정할 수 없습니다.");
     }
 
     const updated = await svcClient.entities.Revenue.update(revenue.id, {
@@ -948,9 +1130,13 @@ export const adminDeleteRevenue = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     assertAdmin(context);
     const svcClient = svc(context);
+    const revenue = await svcClient.entities.Revenue.get(data.id);
+    if (dividendInfo(revenue, kstDateString(), await getDividendHistory(svcClient)).paid > 0) {
+      throw new Error("이미 배당금이 지급된 매출은 삭제할 수 없습니다.");
+    }
     const fees = await findFeesByRevenue(svcClient, data.id);
     if (fees.some((fee) => fee.status === "paid")) {
-      throw new Error("이미 지급 완료된 추천 수수료가 있어 매출을 삭제할 수 없습니다.");
+      throw new Error("이미 지급 완료된 추천 수당이 있어 매출을 삭제할 수 없습니다.");
     }
     if (fees.length > 0) await svcClient.entities.ReferralFee.deleteMany({ revenue_id: data.id });
     await svcClient.entities.Revenue.delete(data.id);
@@ -1006,7 +1192,7 @@ export const adminUpdateReferralRates = createServerFn({ method: "POST" })
     const [, ...upperRates] = data.referral_rates;
     const upperTotal = upperRates.reduce((sum, value) => sum + value, 0);
     if (upperTotal > MAX_UPPER_LEVEL_TOTAL_RATE + 1e-9) {
-      throw new Error(`2~20대 수수료율 합계는 ${MAX_UPPER_LEVEL_TOTAL_RATE}%를 넘을 수 없습니다.`);
+      throw new Error(`2~20대 수당률 합계는 ${MAX_UPPER_LEVEL_TOTAL_RATE}%를 넘을 수 없습니다.`);
     }
     const svcClient = svc(context);
     const value = JSON.stringify(data.referral_rates);
@@ -1025,7 +1211,7 @@ export const requestPackagePurchase = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const svcClient = svc(context);
     const partner = context.member.partner;
-    if (partner.status !== "active") throw new Error("승인된 파트너만 패키지를 신청할 수 있습니다.");
+    if (partner.status !== "active") throw new Error("승인된 회원만 패키지를 신청할 수 있습니다.");
     const pkg = await svcClient.entities.Package.get(data.package_id).catch((error) => {
       if (error?.status === 404) return null;
       throw error;
@@ -1091,6 +1277,8 @@ export const adminUpdatePackageOrder = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1), status: z.enum(["pending", "confirmed"]) }))
   .handler(async ({ data, context }) => {
     assertAdmin(context);
+    const order = await svc(context).entities.PackageOrder.get(data.id);
+    if (order.status === "cancelled") throw new Error("취소된 주문은 바꿀 수 없습니다.");
     return await svc(context).entities.PackageOrder.update(data.id, { status: data.status });
   });
 // ---------------------------------------------------------------------------
@@ -1154,8 +1342,17 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     assertAdmin(context);
     const svcClient = svc(context);
     const E = svcClient.entities;
+    await settleDueFees(svcClient);
     const { today, startIso, endIso } = kstDayRangeUtc();
     const createdToday = { created_date: { $gte: startIso, $lt: endIso } };
+    const [allRevenues, history, withdrawalPendingCount, withdrawalPendingAmount, withdrawalDone] = await Promise.all([
+      E.Revenue.list({ limit: 5000 }),
+      getDividendHistory(svcClient),
+      E.Withdrawal.count({ status: "pending" }),
+      sumOf(E.Withdrawal, { status: "pending" }, "amount"),
+      sumOf(E.Withdrawal, { status: "completed" }, "amount"),
+    ]);
+    const div = dividendTotals(pageItems(allRevenues), today, history);
 
     const [
       statusRows,
@@ -1221,6 +1418,11 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         orderConfirmed: orders.confirmed,
         bankPending,
         packageCount,
+        dividendPaid: div.paid,
+        dividendPending: div.today,
+        withdrawalPending: withdrawalPendingCount,
+        withdrawalPendingAmount,
+        withdrawalDone,
       },
       day: {
         newPartners: newPartnersToday,
@@ -1230,7 +1432,338 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         feePaid: feePaidToday,
         orderTotal: orderTotalToday,
         orderCount: orderCountToday,
+        dividendPaid: div.paidToday,
       },
       depthCounts,
     };
+  });
+
+// ---------------------------------------------------------------------------
+// 출금: 회원 신청 → 관리자 완료/거절/취소 (대기 중인 것만 처리)
+// ---------------------------------------------------------------------------
+export const requestWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireMember])
+  .validator(z.object({ amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000) }))
+  .handler(async ({ data, context }) => {
+    const svcClient = svc(context);
+    const partner = context.member.partner;
+    if (partner.status !== "active") throw new Error("승인된 회원만 출금을 신청할 수 있습니다.");
+    if (!Number.isInteger(data.amount)) throw new Error("금액은 1P 단위로 입력해 주세요.");
+    if (!partner.bank_account) throw new Error("출금 계좌를 먼저 등록해 주세요.");
+    if (partner.bank_account_pending) throw new Error("계좌 변경 승인 대기 중에는 출금을 신청할 수 없습니다.");
+    await settleDueFees(svcClient);
+    const [revenues, history] = await Promise.all([partnerRevenues(svcClient, partner.id), getDividendHistory(svcClient)]);
+    const { balance } = await withdrawableBalance(svcClient, partner.id, revenues, history);
+    if (data.amount > balance) throw new Error(`출금 가능 금액(${balance.toLocaleString("ko-KR")}P)을 넘을 수 없습니다.`);
+    return await svcClient.entities.Withdrawal.create({
+      partner_id: partner.id,
+      partner_name: partner.name,
+      login_id: partner.login_id || "",
+      amount: data.amount,
+      bank_account: partner.bank_account,
+      status: "pending",
+    });
+  });
+
+export const cancelMyWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireMember])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const svcClient = svc(context);
+    const item = await svcClient.entities.Withdrawal.get(data.id);
+    if (item.partner_id !== context.member.partner.id) throw Object.assign(new Error("본인 출금 신청만 취소할 수 있습니다."), { status: 403 });
+    if (item.status !== "pending") throw new Error("대기 중인 신청만 취소할 수 있습니다.");
+    return await svcClient.entities.Withdrawal.update(item.id, { status: "cancelled", processed_date: kstDateString(), processed_by: "member" });
+  });
+
+export const listAdminWithdrawals = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    return pageItems(await svc(context).entities.Withdrawal.list({ sort: "-created_date", limit: 500 }));
+  });
+
+async function processWithdrawal(context, id, status, memo = "") {
+  assertAdmin(context);
+  const svcClient = svc(context);
+  const item = await svcClient.entities.Withdrawal.get(id);
+  if (item.status !== "pending") throw new Error("대기 중인 출금 신청만 처리할 수 있습니다.");
+  return await svcClient.entities.Withdrawal.update(item.id, { status, processed_date: kstDateString(), processed_by: context.user.email, memo });
+}
+
+export const adminCompleteWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(({ data, context }) => processWithdrawal(context, data.id, "completed"));
+
+export const adminRejectWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1), memo: z.string().trim().max(200).optional().default("") }))
+  .handler(({ data, context }) => processWithdrawal(context, data.id, "rejected", data.memo));
+
+export const adminCancelWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(({ data, context }) => processWithdrawal(context, data.id, "cancelled"));
+
+// ---------------------------------------------------------------------------
+// 수동 수당 지급·취소
+// ---------------------------------------------------------------------------
+export const adminGrantFee = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      partner_id: z.string().min(1, "회원을 선택해 주세요."),
+      amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000),
+      memo: z.string().trim().max(200).optional().default(""),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    if (!Number.isInteger(data.amount)) throw new Error("금액은 1P 단위로 입력해 주세요.");
+    const svcClient = svc(context);
+    const partner = await svcClient.entities.Partner.get(data.partner_id);
+    const today = kstDateString();
+    return await svcClient.entities.ReferralFee.create({
+      beneficiary_partner_id: partner.id,
+      beneficiary_user_id: partner.user_id || "",
+      beneficiary_name: partner.name,
+      source_partner_id: "",
+      source_name: "관리자 지급",
+      revenue_id: "",
+      revenue_date: today,
+      revenue_amount: 0,
+      level: 0,
+      rate: 0,
+      amount: data.amount,
+      kind: "manual",
+      memo: data.memo,
+      granted_by: context.user.email,
+      status: "paid",
+      paid_date: today,
+    });
+  });
+
+export const adminCancelManualFee = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const fee = await svcClient.entities.ReferralFee.get(data.id);
+    if (fee.kind !== "manual") throw new Error("관리자가 직접 지급한 수당만 취소할 수 있습니다.");
+    if (fee.status === "cancelled") return fee;
+    const [revenues, history] = await Promise.all([partnerRevenues(svcClient, fee.beneficiary_partner_id), getDividendHistory(svcClient)]);
+    const { balance } = await withdrawableBalance(svcClient, fee.beneficiary_partner_id, revenues, history);
+    if (balance < Number(fee.amount)) throw new Error("이미 출금(신청)된 금액이라 취소할 수 없습니다.");
+    return await svcClient.entities.ReferralFee.update(fee.id, { status: "cancelled" });
+  });
+
+// 패키지 주문 취소 (대기 중인 것만)
+export const adminCancelPackageOrder = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const order = await svcClient.entities.PackageOrder.get(data.id);
+    if (order.status !== "pending") throw new Error("대기 중인 주문만 취소할 수 있습니다.");
+    return await svcClient.entities.PackageOrder.update(order.id, { status: "cancelled" });
+  });
+
+// ---------------------------------------------------------------------------
+// 설정: 입금처 안내, 패키지 목록, 추천 수당률, 매일 배당률
+// ---------------------------------------------------------------------------
+export const getAdminSettings = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const [referralRates, depositAccount, packagePage, history] = await Promise.all([
+      getReferralRates(svcClient),
+      getDepositAccount(svcClient),
+      svcClient.entities.Package.list({ sort: "price", limit: 200 }),
+      getDividendHistory(svcClient),
+    ]);
+    return {
+      referralRates,
+      depositAccount,
+      packages: pageItems(packagePage),
+      dividend: { dailyRate: dividendRateOn(history, kstDateString()), capRate: DIVIDEND_CAP_RATE, maxRate: MAX_DIVIDEND_RATE, history },
+    };
+  });
+
+export const adminUpdateDepositAccount = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      bank: z.string().trim().max(50).optional().default(""),
+      account_number: z.string().trim().max(60).optional().default(""),
+      holder: z.string().trim().max(50).optional().default(""),
+      note: z.string().trim().max(300).optional().default(""),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    await setSettingJson(svc(context), DEPOSIT_KEY, data);
+    return data;
+  });
+
+export const adminUpdateDividendRate = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ rate: z.number().finite().min(0).max(MAX_DIVIDEND_RATE) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const today = kstDateString();
+    const history = (await getDividendHistory(svcClient)).filter((item) => item.from !== today);
+    history.push({ from: today, rate: Math.round(data.rate * 1000) / 1000 });
+    await setSettingJson(svcClient, DIVIDEND_HISTORY_KEY, normalizeDividendHistory(history));
+    return { rate: data.rate, from: today };
+  });
+
+// ---------------------------------------------------------------------------
+// 계보도: 회원은 본인 아래 전체, 관리자는 전체
+// ---------------------------------------------------------------------------
+async function loadGenealogyData(svcClient) {
+  const [partnerPage, revenuePage] = await Promise.all([
+    svcClient.entities.Partner.list({ sort: "created_date", limit: 5000 }),
+    svcClient.entities.Revenue.list({ limit: 5000 }),
+  ]);
+  const partners = pageItems(partnerPage);
+  const revenueBy = new Map();
+  const todayBy = new Map();
+  const today = kstDateString();
+  for (const r of pageItems(revenuePage)) {
+    revenueBy.set(r.partner_id, (revenueBy.get(r.partner_id) || 0) + (Number(r.amount) || 0));
+    if (r.revenue_date === today) todayBy.set(r.partner_id, (todayBy.get(r.partner_id) || 0) + (Number(r.amount) || 0));
+  }
+  const children = new Map();
+  for (const p of partners) {
+    const key = p.referrer_id || "";
+    if (!children.has(key)) children.set(key, []);
+    children.get(key).push(p);
+  }
+  return { partners, revenueBy, todayBy, children };
+}
+
+// roots부터 너비 우선으로 내려가며 대수·하위 인원·하부 매출을 계산합니다.
+function flattenGenealogy({ revenueBy, todayBy, children }, roots, byId) {
+  const nodes = [];
+  const seen = new Set();
+  const queue = roots.map((p) => ({ p, level: 0 }));
+  while (queue.length) {
+    const { p, level } = queue.shift();
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    nodes.push({ p, level });
+    for (const c of children.get(p.id) || []) queue.push({ p: c, level: level + 1 });
+  }
+  const downline = new Map();
+  const downRevenue = new Map();
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const { p } = nodes[i];
+    let count = 0;
+    let rev = 0;
+    for (const c of children.get(p.id) || []) {
+      if (!seen.has(c.id)) continue;
+      count += 1 + (downline.get(c.id) || 0);
+      rev += (revenueBy.get(c.id) || 0) + (downRevenue.get(c.id) || 0);
+    }
+    downline.set(p.id, count);
+    downRevenue.set(p.id, rev);
+  }
+  return nodes.map(({ p, level }) => {
+    const ref = p.referrer_id ? byId.get(p.referrer_id) : null;
+    return {
+      id: p.id,
+      parent_id: p.referrer_id || "",
+      name: p.name,
+      login_id: p.login_id || "",
+      status: p.status,
+      level,
+      revenue: revenueBy.get(p.id) || 0,
+      today_revenue: todayBy.get(p.id) || 0,
+      downline: downline.get(p.id) || 0,
+      downline_revenue: downRevenue.get(p.id) || 0,
+      referrer_name: ref?.name || p.referrer_name || "",
+      referrer_login_id: ref?.login_id || "",
+      created_date: p.created_date,
+    };
+  });
+}
+
+export const getMyGenealogy = createServerFn({ method: "GET" })
+  .middleware([requireMember])
+  .handler(async ({ context }) => {
+    const data = await loadGenealogyData(svc(context));
+    const byId = new Map(data.partners.map((p) => [p.id, p]));
+    const me = byId.get(context.member.partner.id) || context.member.partner;
+    const nodes = flattenGenealogy(data, [me], byId);
+    // 본인 위 추천인 정보는 이름만 보여줍니다.
+    return { rootId: me.id, nodes };
+  });
+
+export const getAdminGenealogy = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    const data = await loadGenealogyData(svc(context));
+    const byId = new Map(data.partners.map((p) => [p.id, p]));
+    const roots = data.partners.filter((p) => !p.referrer_id || !byId.has(p.referrer_id));
+    const nodes = flattenGenealogy(data, roots, byId);
+    // 순환 등으로 빠진 회원은 최상위로 붙입니다.
+    const included = new Set(nodes.map((n) => n.id));
+    const orphans = data.partners.filter((p) => !included.has(p.id));
+    if (orphans.length) nodes.push(...flattenGenealogy(data, orphans, byId).map((n) => (orphans.some((o) => o.id === n.id) ? { ...n, parent_id: "" } : n)));
+    return { rootId: "", nodes, total: data.partners.length, maxLevel: nodes.reduce((m, n) => Math.max(m, n.level + 1), 0) };
+  });
+
+// ---------------------------------------------------------------------------
+// 엑셀 내보내기용 데이터
+// ---------------------------------------------------------------------------
+export const adminExportRows = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ type: z.enum(["partners", "orders", "withdrawals", "fees"]) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const E = svcClient.entities;
+    if (data.type === "partners") return pageItems(await E.Partner.list({ sort: "-created_date", limit: 5000 }));
+    if (data.type === "orders") return pageItems(await E.PackageOrder.list({ sort: "-created_date", limit: 5000 }));
+    if (data.type === "withdrawals") return pageItems(await E.Withdrawal.list({ sort: "-created_date", limit: 5000 }));
+    await settleDueFees(svcClient);
+    return pageItems(await E.ReferralFee.list({ sort: "-created_date", limit: 5000 }));
+  });
+
+// ---------------------------------------------------------------------------
+// 부관리자 계정: 최고관리자만 보고 비밀번호를 설정합니다.
+// ---------------------------------------------------------------------------
+export const getStaffAccounts = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    assertAdmin(context);
+    if (context.user?.staff) return null;
+    const page = await svc(context).entities.MemberAccount.filter({ role: "staff" }, { sort: "created_date", limit: 20 });
+    return pageItems(page).map((a) => ({
+      id: a.id,
+      login_id: a.login_id,
+      has_password: Boolean(a.password_hash) && a.password_hash !== "unset",
+      last_login_at: a.last_login_at || "",
+    }));
+  });
+
+export const adminSetStaffPassword = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1), password: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    assertOwner(context);
+    const svcClient = svc(context);
+    const account = await svcClient.entities.MemberAccount.get(data.id).catch(() => null);
+    if (!account || account.role !== "staff") throw new Error("부관리자 계정을 찾을 수 없습니다.");
+    const problem = validatePassword(data.password);
+    if (problem) throw new Error(problem);
+    await svcClient.entities.MemberAccount.update(account.id, { password_hash: await hashPassword(data.password), failed_count: 0, locked_until: "" });
+    await revokeSessions(svcClient, account.id);
+    return { ok: true };
   });
