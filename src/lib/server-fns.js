@@ -78,3 +78,24 @@ export const adminUpdatePackageOrder = fn("adminUpdatePackageOrder");
 
 // 관리자 대시보드
 export const getAdminDashboard = fn("getAdminDashboard");
+
+// v2: 출금·수동 지급·주문 취소
+export const requestWithdrawal = fn("requestWithdrawal");
+export const cancelMyWithdrawal = fn("cancelMyWithdrawal");
+export const listAdminWithdrawals = fn("listAdminWithdrawals");
+export const adminCompleteWithdrawal = fn("adminCompleteWithdrawal");
+export const adminRejectWithdrawal = fn("adminRejectWithdrawal");
+export const adminCancelWithdrawal = fn("adminCancelWithdrawal");
+export const adminGrantFee = fn("adminGrantFee");
+export const adminCancelManualFee = fn("adminCancelManualFee");
+export const adminCancelPackageOrder = fn("adminCancelPackageOrder");
+// 설정
+export const getAdminSettings = fn("getAdminSettings");
+export const adminUpdateDepositAccount = fn("adminUpdateDepositAccount");
+export const adminUpdateDividendRate = fn("adminUpdateDividendRate");
+// 계보도·엑셀·부관리자
+export const getMyGenealogy = fn("getMyGenealogy");
+export const getAdminGenealogy = fn("getAdminGenealogy");
+export const adminExportRows = fn("adminExportRows");
+export const getStaffAccounts = fn("getStaffAccounts");
+export const adminSetStaffPassword = fn("adminSetStaffPassword");

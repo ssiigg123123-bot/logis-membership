@@ -42,7 +42,7 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
   const mutation = useMutation({
     mutationFn: (values) => updatePartner({ data: { id: partner.id, ...values } }),
     onSuccess: () => {
-      toast.success("파트너 정보를 저장했습니다.");
+      toast.success("회원 정보를 저장했습니다.");
       onOpenChange(false);
       queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
       router.invalidate();
@@ -63,7 +63,7 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>파트너 정보</DialogTitle>
+          <DialogTitle>회원 정보</DialogTitle>
           <DialogDescription>
             {partner?.login_id ? `아이디 ${partner.login_id}` : partner?.user_email || "로그인 아이디 없음"}
             {partner?.telegram_id ? ` · 텔레그램 @${partner.telegram_id}` : ""}
@@ -73,7 +73,7 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
         <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm">
           <div>
             <dt className="text-muted-foreground">추천 코드</dt>
-            <dd className="mt-0.5 font-mono font-semibold text-foreground">{partner?.referral_code || "-"}</dd>
+            <dd className="mt-0.5 font-mono font-semibold text-foreground">{partner?.login_id || "-"}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">추천인</dt>

@@ -70,7 +70,7 @@ export function LoginPage() {
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {busy ? "로그인 중..." : "로그인"}
         </button>
-        <p className="text-center text-xs text-[#7d8985]">비밀번호를 잊으셨다면 관리자에게 재설정을 요청해 주세요.</p>
+        <p className="text-center text-xs text-weak">비밀번호를 잊으셨다면 관리자에게 재설정을 요청해 주세요.</p>
       </form>
     </AuthShell>
   );

@@ -32,7 +32,7 @@ export default function ReferralRateCard({ referralRates }) {
   const mutation = useMutation({
     mutationFn: (value) => updateRates({ data: { referral_rates: value } }),
     onSuccess: () => {
-      toast.success("추천 수수료율을 저장했습니다.");
+      toast.success("추천 수당율을 저장했습니다.");
       router.invalidate();
     },
     onError: (err) => toast.error(err?.message || "저장에 실패했습니다."),
@@ -50,11 +50,11 @@ export default function ReferralRateCard({ referralRates }) {
       return;
     }
     if (firstRate > MAX_FIRST_RATE) {
-      toast.error(`1대 수수료율은 ${MAX_FIRST_RATE}%를 넘을 수 없습니다.`);
+      toast.error(`1대 수당율은 ${MAX_FIRST_RATE}%를 넘을 수 없습니다.`);
       return;
     }
     if (upperTotal > MAX_UPPER_TOTAL_RATE + 1e-9) {
-      toast.error(`2~20대 수수료율 합계는 ${MAX_UPPER_TOTAL_RATE}%를 넘을 수 없습니다.`);
+      toast.error(`2~20대 수당율 합계는 ${MAX_UPPER_TOTAL_RATE}%를 넘을 수 없습니다.`);
       return;
     }
     mutation.mutate(values);
@@ -63,9 +63,9 @@ export default function ReferralRateCard({ referralRates }) {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">대수별 추천 수수료율</CardTitle>
+        <CardTitle className="text-base">대수별 추천 수당율</CardTitle>
         <CardDescription>
-          추천 수수료는 매출 금액의 0.8%를 기준액으로 하고, 이 기준액에 대수별 요율을 적용합니다. (예: 매출 1,000,000원 → 기준액 8,000원 → 1대 20% = 1,600원)
+          추천 수당은 매출 금액의 0.8%를 기준액으로 하고, 이 기준액에 대수별 요율을 적용합니다. (예: 매출 1,000,000P → 기준액 8,000P → 1대 20% = 1,600P) 승인 대기·이용 정지 회원은 건너뛰고, 그 위의 활동 회원이 그 대수를 받습니다.
           <br />
           1대(직접 추천)는 최대 {MAX_FIRST_RATE}%, 2~20대는 합계 {MAX_UPPER_TOTAL_RATE}% 이내로 설정합니다. 이후 등록되는 매출부터 새 요율이 적용됩니다.
         </CardDescription>

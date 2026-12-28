@@ -42,7 +42,7 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
         toast.success("매출을 수정했습니다.");
       } else if (result?.fees?.length) {
         const totalFee = result.fees.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
-        toast.success(`매출을 등록했습니다. 추천 수수료 ${formatWon(totalFee)}이(가) 발생했습니다.`);
+        toast.success(`매출을 등록했습니다. 추천 수당 ${formatWon(totalFee)}이(가) 발생했습니다.`);
       } else {
         toast.success("매출을 등록했습니다.");
       }
@@ -57,11 +57,11 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
     event.preventDefault();
     const amount = Number(String(form.amount).replaceAll(",", ""));
     if (!isEdit && !typedId) {
-      toast.error("파트너 아이디를 입력해 주세요.");
+      toast.error("회원 아이디를 입력해 주세요.");
       return;
     }
     if (!isEdit && !matched) {
-      toast.error("입력한 아이디의 활동 중인 파트너를 찾을 수 없습니다.");
+      toast.error("입력한 아이디의 활동 중인 회원을 찾을 수 없습니다.");
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -86,12 +86,12 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
         <DialogHeader>
           <DialogTitle>{isEdit ? "매출 수정" : "매출 등록"}</DialogTitle>
           <DialogDescription>
-            {isEdit ? "지급 대기 중인 추천 수수료는 새 금액에 맞춰 자동으로 다시 계산됩니다." : "추천인이 있는 파트너의 매출을 등록하면 1~20대 추천 수수료가 자동 계산됩니다."}
+            {isEdit ? "지급 대기 중인 추천 수당은 새 금액에 맞춰 자동으로 다시 계산됩니다." : "추천인이 있는 회원의 매출을 등록하면 1~20대 추천 수당이 자동 계산됩니다."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="revenue-partner">{isEdit ? "파트너" : "파트너 아이디"}</Label>
+            <Label htmlFor="revenue-partner">{isEdit ? "회원" : "회원 아이디"}</Label>
             {isEdit ? (
               <Input id="revenue-partner" value={revenue?.partner_name || ""} disabled />
             ) : (
@@ -108,9 +108,9 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
                 />
                 {typedId ? (
                   matched ? (
-                    <p className="text-xs text-emerald-700">{matched.name} ({matched.login_id})</p>
+                    <p className="text-xs text-lime">{matched.name} ({matched.login_id})</p>
                   ) : (
-                    <p className="text-xs text-destructive">활동 중인 파트너 중에 이 아이디가 없습니다.</p>
+                    <p className="text-xs text-destructive">활동 중인 회원 중에 이 아이디가 없습니다.</p>
                   )
                 ) : null}
               </>
@@ -122,7 +122,7 @@ export default function RevenueDialog({ open, onOpenChange, revenue, partners })
               <Input id="revenue-date" type="date" value={form.revenue_date} onChange={(e) => setForm({ ...form, revenue_date: e.target.value })} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="revenue-amount">금액 (원)</Label>
+              <Label htmlFor="revenue-amount">금액 (P)</Label>
               <Input
                 id="revenue-amount"
                 type="number"

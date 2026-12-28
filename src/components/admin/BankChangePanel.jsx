@@ -50,7 +50,7 @@ export default function BankChangePanel({ partner, onReviewed }) {
             요청: <span className="font-semibold">{pending}</span>
             <span className="ml-1 text-xs">({formatDate(partner.bank_account_requested_at)})</span>
           </p>
-          <p className="text-xs">승인 전까지 이 회원의 수수료 지급 처리가 막힙니다. 본인 확인(텔레그램·전화) 후 승인해 주세요.</p>
+          <p className="text-xs">승인 전까지 이 회원의 수당 지급 처리가 막힙니다. 본인 확인(텔레그램·전화) 후 승인해 주세요.</p>
           <div className="flex gap-2">
             <Button type="button" size="sm" onClick={() => mutation.mutate(true)} disabled={mutation.isPending}>
               {mutation.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="mr-1 h-4 w-4" aria-hidden="true" />}

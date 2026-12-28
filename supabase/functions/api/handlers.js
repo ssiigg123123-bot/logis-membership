@@ -595,12 +595,15 @@ export const logoutMember = createServerFn({ method: "POST" })
 
 export const changeMyPassword = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ current_password: z.string().max(64), new_password: z.string().max(64) }))
+  .validator(z.object({ current_password: z.string().max(64).optional().default(""), new_password: z.string().max(64) }))
   .handler(async ({ data, context }) => {
     const svcClient = svc(context);
     const { account, session } = context.auth;
     if (account.role === "staff") throw Object.assign(new Error("부관리자 비밀번호는 최고관리자가 설정 화면에서 바꿉니다."), { status: 403 });
-    if (!(await verifyPassword(data.current_password, account.password_hash))) throw new Error("현재 비밀번호가 올바르지 않습니다.");
+    // 최고관리자는 현재 비밀번호 확인 없이 바꿉니다(요청 사항). 회원은 현재 비밀번호가 필요합니다.
+    if (account.role !== "admin" && !(await verifyPassword(data.current_password, account.password_hash))) {
+      throw new Error("현재 비밀번호가 올바르지 않습니다.");
+    }
     const problem = validatePassword(data.new_password);
     if (problem) throw new Error(problem);
     await svcClient.entities.MemberAccount.update(account.id, { password_hash: await hashPassword(data.new_password) });
@@ -1513,7 +1516,8 @@ export const adminGrantFee = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      partner_id: z.string().min(1, "회원을 선택해 주세요."),
+      partner_id: z.string().optional().default(""),
+      login_id: z.string().trim().max(40).optional().default(""),
       amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000),
       memo: z.string().trim().max(200).optional().default(""),
     }),
@@ -1522,7 +1526,10 @@ export const adminGrantFee = createServerFn({ method: "POST" })
     assertAdmin(context);
     if (!Number.isInteger(data.amount)) throw new Error("금액은 1P 단위로 입력해 주세요.");
     const svcClient = svc(context);
-    const partner = await svcClient.entities.Partner.get(data.partner_id);
+    const partner = data.partner_id
+      ? await svcClient.entities.Partner.get(data.partner_id)
+      : await findPartnerByCode(svcClient, data.login_id.replace(/^@+/, ""));
+    if (!partner) throw new Error("입력한 아이디의 회원을 찾을 수 없습니다.");
     const today = kstDateString();
     return await svcClient.entities.ReferralFee.create({
       beneficiary_partner_id: partner.id,

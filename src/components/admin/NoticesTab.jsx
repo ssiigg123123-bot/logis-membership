@@ -64,7 +64,7 @@ export default function NoticesTab({ notices }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="notice-content">내용</Label>
-              <Textarea id="notice-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} maxLength={2000} rows={5} placeholder="파트너에게 전달할 내용을 입력하세요" required />
+              <Textarea id="notice-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} maxLength={2000} rows={5} placeholder="회원에게 전달할 내용을 입력하세요" required />
             </div>
             <Button type="submit" className="w-full font-semibold" disabled={createMutation.isPending}>
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}

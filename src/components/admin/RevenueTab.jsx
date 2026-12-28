@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatWon } from "@/lib/format";
+import { DividendCell } from "@/components/partner/RevenueTable";
 import RevenueDialog from "./RevenueDialog";
 
 export default function RevenueTab({ revenues }) {
@@ -77,9 +78,11 @@ export default function RevenueTab({ revenues }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>매출일</TableHead>
-                  <TableHead>파트너</TableHead>
+                  <TableHead>회원</TableHead>
                   <TableHead>내용</TableHead>
                   <TableHead className="text-right">금액</TableHead>
+                  <TableHead className="text-right">일 배당금</TableHead>
+                  <TableHead className="text-right">누적 배당금 / 한도</TableHead>
                   <TableHead className="text-right">관리</TableHead>
                 </TableRow>
               </TableHeader>
@@ -90,6 +93,10 @@ export default function RevenueTab({ revenues }) {
                     <TableCell className="whitespace-nowrap font-semibold text-foreground">{revenue.partner_name}</TableCell>
                     <TableCell>{revenue.description || "-"}</TableCell>
                     <TableCell className="whitespace-nowrap text-right font-semibold">{formatWon(revenue.amount)}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right">{formatWon(revenue.dividend?.today ?? 0)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <DividendCell dividend={revenue.dividend} />
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       <Button variant="ghost" size="icon" onClick={() => openEdit(revenue)} aria-label="매출 수정">
                         <PencilLine className="h-4 w-4" aria-hidden="true" />
@@ -114,7 +121,7 @@ export default function RevenueTab({ revenues }) {
             <AlertDialogTitle>매출 기록을 삭제할까요?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleting ? `${deleting.partner_name} · ${formatDate(deleting.revenue_date)} · ${formatWon(deleting.amount)}` : ""}
-              {" "}삭제하면 연결된 지급 대기 추천 수수료도 함께 삭제됩니다. 지급 완료된 수수료가 연결된 매출은 삭제할 수 없습니다.
+              {" "}삭제하면 연결된 지급 대기 추천 수당도 함께 삭제됩니다. 지급 완료된 수당이 연결된 매출은 삭제할 수 없습니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

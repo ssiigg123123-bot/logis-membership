@@ -1,6 +1,6 @@
 export function formatWon(value) {
   const n = Number(value) || 0;
-  return `${n.toLocaleString("ko-KR")}원`;
+  return `${n.toLocaleString("ko-KR")}P`;
 }
 
 export function formatDate(value) {
@@ -28,27 +28,46 @@ export const PARTNER_STATUS_LABELS = {
 };
 
 export const PARTNER_STATUS_CLASSES = {
-  pending: "border-amber-200 bg-amber-50 text-amber-800",
-  active: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  suspended: "border-red-200 bg-red-50 text-red-700",
+  pending: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+  active: "border-lime-400/40 bg-lime-400/10 text-lime-300",
+  suspended: "border-red-400/40 bg-red-400/10 text-red-300",
 };
 
 export const FEE_STATUS_LABELS = {
   pending: "지급 대기",
   paid: "지급 완료",
+  cancelled: "지급 취소",
 };
 
 export const FEE_STATUS_CLASSES = {
-  pending: "border-amber-200 bg-amber-50 text-amber-800",
-  paid: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  pending: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+  paid: "border-lime-400/40 bg-lime-400/10 text-lime-300",
 };
 
 export const PACKAGE_ORDER_STATUS_LABELS = {
   pending: "신청 접수",
   confirmed: "처리 완료",
+  cancelled: "취소",
 };
 
 export const PACKAGE_ORDER_STATUS_CLASSES = {
-  pending: "border-amber-200 bg-amber-50 text-amber-800",
-  confirmed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  pending: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+  confirmed: "border-lime-400/40 bg-lime-400/10 text-lime-300",
+};
+export const GREY_BADGE = "border-white/15 bg-white/5 text-muted-foreground";
+FEE_STATUS_CLASSES.cancelled = GREY_BADGE;
+PACKAGE_ORDER_STATUS_CLASSES.cancelled = GREY_BADGE;
+
+export const WITHDRAWAL_STATUS_LABELS = {
+  pending: "출금 대기",
+  completed: "출금 완료",
+  rejected: "거절",
+  cancelled: "취소",
+};
+
+export const WITHDRAWAL_STATUS_CLASSES = {
+  pending: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+  completed: "border-lime-400/40 bg-lime-400/10 text-lime-300",
+  rejected: "border-red-400/40 bg-red-400/10 text-red-300",
+  cancelled: GREY_BADGE,
 };

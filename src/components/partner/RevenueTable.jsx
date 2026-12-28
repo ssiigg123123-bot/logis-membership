@@ -1,24 +1,24 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatWon } from "@/lib/format";
-import { Image } from "@/components/ui/image";
 
-const TITLE_IMAGE_URL =
-  "https://media.base44.com/images/public/6b28d88a3f9093754285e762/1d851dd14b380f8e058e1c7a13961462_generated_23a87bca.png";
+export function DividendCell({ dividend }) {
+  if (!dividend) return "-";
+  return (
+    <span className="num">
+      {formatWon(dividend.paid)} <span className="text-weak">/ {formatWon(dividend.cap)}</span>
+      {dividend.completed ? <span className="ml-1 text-xs text-lime">완료</span> : null}
+    </span>
+  );
+}
 
 export default function RevenueTable({ revenues }) {
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
-          <Image
-            src={TITLE_IMAGE_URL}
-            alt="내 매출 내역"
-            className="block h-14 w-56 rounded-md"
-            focalPointX={0.5}
-            focalPointY={0.48}
-          />
-        </CardTitle>
+        <p className="label-xs">REVENUE · DIVIDEND</p>
+        <CardTitle className="text-base">내 매출 · 배당금</CardTitle>
+        <p className="text-xs text-muted-foreground">매출 당일부터 매일 밤 12시에 배당금이 지급되고, 매출 금액의 300%가 되면 멈춥니다.</p>
       </CardHeader>
       <CardContent>
         {revenues.length === 0 ? (
@@ -29,16 +29,22 @@ export default function RevenueTable({ revenues }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>매출일</TableHead>
-                  <TableHead>내용</TableHead>
                   <TableHead className="text-right">금액</TableHead>
+                  <TableHead className="text-right">일 배당금</TableHead>
+                  <TableHead className="text-right">누적 배당금 / 한도</TableHead>
+                  <TableHead>내용</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {revenues.map((revenue) => (
-                  <TableRow key={revenue.id}>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(revenue.revenue_date)}</TableCell>
-                    <TableCell>{revenue.description || "-"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-semibold">{formatWon(revenue.amount)}</TableCell>
+                {revenues.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(r.revenue_date)}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right font-semibold">{formatWon(r.amount)}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right">{formatWon(r.dividend?.today ?? 0)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <DividendCell dividend={r.dividend} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{r.description || "-"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

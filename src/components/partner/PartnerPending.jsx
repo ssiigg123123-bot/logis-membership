@@ -14,7 +14,7 @@ export default function PartnerPending({ data }) {
 
   async function copyCode() {
     try {
-      await navigator.clipboard.writeText(partner.referral_code);
+      await navigator.clipboard.writeText(partner.login_id);
       setCopied(true);
       toast.success("추천 코드를 복사했습니다.");
       setTimeout(() => setCopied(false), 1500);
@@ -36,7 +36,7 @@ export default function PartnerPending({ data }) {
           <CardDescription>
             {suspended
               ? "자세한 내용은 관리자에게 문의해 주세요."
-              : "승인이 완료되면 매출과 추천 수수료를 확인할 수 있습니다."}
+              : "승인이 완료되면 매출과 추천 수당을 확인할 수 있습니다."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -66,7 +66,7 @@ export default function PartnerPending({ data }) {
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-4">
             <div>
               <p className="text-xs text-muted-foreground">내 추천 코드</p>
-              <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-foreground">{partner.referral_code}</p>
+              <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-foreground">{partner.login_id}</p>
             </div>
             <Button variant="outline" size="sm" onClick={copyCode}>
               {copied ? <Check className="mr-1.5 h-4 w-4" aria-hidden="true" /> : <Copy className="mr-1.5 h-4 w-4" aria-hidden="true" />}

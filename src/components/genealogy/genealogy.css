@@ -1,0 +1,64 @@
+/* 조직도 연결선: 각 줄은 가운데 정렬, 부모와 자식 사이에 선을 그립니다. */
+.gtree,
+.gtree ul {
+  display: flex;
+  justify-content: center;
+  padding-top: 22px;
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+.gtree { padding-top: 0; }
+.gtree li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 8px 0;
+}
+.gtree > li { padding-top: 0; }
+.gtree li::before,
+.gtree li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 22px;
+  border-top: 1px solid hsl(186 72% 55% / 0.45);
+}
+.gtree li::after {
+  right: auto;
+  left: 50%;
+  border-left: 1px solid hsl(186 72% 55% / 0.45);
+}
+.gtree li:only-child::before,
+.gtree li:only-child::after { display: none; }
+.gtree li:only-child { padding-top: 22px; }
+.gtree > li:only-child { padding-top: 0; }
+.gtree li:only-child > .gtree-node::before {
+  content: "";
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  height: 22px;
+  border-left: 1px solid hsl(186 72% 55% / 0.45);
+}
+.gtree > li:only-child > .gtree-node::before { display: none; }
+.gtree li:first-child::before,
+.gtree li:last-child::after { border: 0 none; }
+.gtree li:last-child::before {
+  border-right: 1px solid hsl(186 72% 55% / 0.45);
+  border-radius: 0 8px 0 0;
+}
+.gtree li:first-child::after { border-radius: 8px 0 0 0; }
+.gtree ul::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 22px;
+  border-left: 1px solid hsl(186 72% 55% / 0.45);
+}
+.gtree-node { position: relative; }

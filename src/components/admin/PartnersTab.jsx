@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PARTNER_STATUS_CLASSES, PARTNER_STATUS_LABELS, formatDate } from "@/lib/format";
 import PartnerEditDialog from "./PartnerEditDialog";
 import PartnerCreateDialog from "./PartnerCreateDialog";
+import ExcelDownloadButton from "./ExcelDownloadButton";
 
 export default function PartnersTab() {
   const listPartners = useServerFn(listAdminPartners);
@@ -35,7 +36,7 @@ export default function PartnersTab() {
     placeholderData: (previous) => previous,
   });
 
-  const hasLegacyCodes = partners.some((partner) => !partner.referral_code || partner.referral_code.includes("@"));
+  const hasLegacyCodes = false; // 추천인은 아이디로만 받으므로 예전 코드 변환은 쓰지 않습니다.
   const reissue = useMutation({
     mutationFn: () => reissueCodes(),
     onSuccess: (result) => {
@@ -59,16 +60,19 @@ export default function PartnersTab() {
   return (
     <Card>
       <CardHeader className="gap-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle className="text-base">파트너 목록</CardTitle>
+        <div>
+          <p className="label-xs">MEMBER LIST</p>
+          <CardTitle className="mt-1.5 text-base">회원 목록</CardTitle>
+        </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative sm:w-56">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="이름·아이디·코드·텔레그램·전화"
+              placeholder="이름·아이디·텔레그램·전화"
               className="pl-9"
-              aria-label="파트너 검색"
+              aria-label="회원 검색"
             />
           </div>
           <Select value={status} onValueChange={setStatus}>
@@ -88,6 +92,7 @@ export default function PartnersTab() {
               예전 코드 재발급
             </Button>
           )}
+          <ExcelDownloadButton type="partners" />
           <PartnerCreateDialog />
         </div>
       </CardHeader>
@@ -97,14 +102,14 @@ export default function PartnersTab() {
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
           </div>
         ) : partners.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">조건에 맞는 파트너가 없습니다.</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">조건에 맞는 회원이 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>파트너</TableHead>
-                  <TableHead>추천 코드</TableHead>
+                  <TableHead>회원</TableHead>
+                  <TableHead>추천 코드(아이디)</TableHead>
                   <TableHead>추천인</TableHead>
                   <TableHead>상태</TableHead>
                   <TableHead>가입일</TableHead>
@@ -126,7 +131,7 @@ export default function PartnersTab() {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-xs font-semibold text-foreground">{partner.referral_code}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs font-semibold text-foreground">{partner.login_id || "-"}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{partner.referrer_name || "-"}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={PARTNER_STATUS_CLASSES[partner.status]}>

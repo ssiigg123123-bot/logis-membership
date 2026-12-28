@@ -71,7 +71,8 @@
         "npm:tailwindcss-animate@^1.0.7",
         "npm:tailwindcss@^3.4.17",
         "npm:vaul@^1.1.2",
-        "npm:vite@~8.2.6"
+        "npm:vite@~8.2.6",
+        "npm:write-excel-file@^2.3.10"
       ]
     }
   }

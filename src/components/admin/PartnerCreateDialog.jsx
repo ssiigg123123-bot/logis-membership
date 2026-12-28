@@ -42,13 +42,13 @@ export default function PartnerCreateDialog() {
   const mutation = useMutation({
     mutationFn: (values) => createPartner({ data: values }),
     onSuccess: () => {
-      toast.success("파트너를 생성했습니다.");
+      toast.success("회원을 생성했습니다.");
       setOpen(false);
       setForm(EMPTY_FORM);
       queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
       router.invalidate();
     },
-    onError: (err) => toast.error(err?.message || "파트너 생성에 실패했습니다."),
+    onError: (err) => toast.error(err?.message || "회원 생성에 실패했습니다."),
   });
 
   function onOpenChange(nextOpen) {
@@ -84,14 +84,14 @@ export default function PartnerCreateDialog() {
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-          파트너 추가
+          회원 추가
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>파트너 생성</DialogTitle>
+          <DialogTitle>회원 생성</DialogTitle>
           <DialogDescription>
-            파트너와 로그인 계정을 함께 만듭니다. 생성 후 아이디와 초기 비밀번호를 회원에게 전달해 주세요.
+            회원과 로그인 계정을 함께 만듭니다. 생성 후 아이디와 초기 비밀번호를 회원에게 전달해 주세요.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
@@ -208,8 +208,8 @@ export default function PartnerCreateDialog() {
               <SelectContent>
                 <SelectItem value="none">선택 안 함</SelectItem>
                 {referralOptions.map((option) => (
-                  <SelectItem key={option.id} value={option.referral_code}>
-                    {option.name} ({option.login_id || "-"} · {option.referral_code})
+                  <SelectItem key={option.id} value={option.login_id}>
+                    {option.name} ({option.login_id})
                   </SelectItem>
                 ))}
               </SelectContent>

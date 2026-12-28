@@ -1,9 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@/lib/server-fns";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
-import { adminUpdatePackageOrder } from "@/lib/server-fns";
+import { adminCancelPackageOrder, adminUpdatePackageOrder } from "@/lib/server-fns";
+import ExcelDownloadButton from "./ExcelDownloadButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,11 +24,25 @@ export default function PackageOrdersCard({ orders }) {
     },
     onError: (err) => toast.error(err?.message || "상태 변경에 실패했습니다."),
   });
+  const cancelOrder = useServerFn(adminCancelPackageOrder);
+  const cancelMutation = useMutation({
+    mutationFn: (id) => cancelOrder({ data: { id } }),
+    onSuccess: () => {
+      toast.success("구매 신청을 취소했습니다.");
+      queryClient.invalidateQueries();
+      router.invalidate();
+    },
+    onError: (err) => toast.error(err?.message || "취소에 실패했습니다."),
+  });
 
   return (
     <Card>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-base">구매 신청 내역</CardTitle>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-4">
+        <div>
+          <p className="label-xs">PACKAGE ORDERS</p>
+          <CardTitle className="mt-1.5 text-base">구매 신청 내역 (입금 확인)</CardTitle>
+        </div>
+        <ExcelDownloadButton type="orders" />
       </CardHeader>
       <CardContent>
         {orders.length === 0 ? (
@@ -38,7 +53,7 @@ export default function PackageOrdersCard({ orders }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>신청일</TableHead>
-                  <TableHead>파트너</TableHead>
+                  <TableHead>회원</TableHead>
                   <TableHead>아이디</TableHead>
                   <TableHead>패키지</TableHead>
                   <TableHead className="text-right">가격</TableHead>
@@ -61,10 +76,22 @@ export default function PackageOrdersCard({ orders }) {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       {order.status === "pending" ? (
+                        <>
                         <Button size="sm" variant="outline" onClick={() => mutation.mutate(order.id)} disabled={mutation.isPending}>
                           <Check className="mr-1 h-4 w-4" aria-hidden="true" />
                           처리 완료
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="ml-1 text-muted-foreground"
+                          onClick={() => window.confirm(`${order.partner_name}님의 ${order.package_name} 신청을 취소할까요?`) && cancelMutation.mutate(order.id)}
+                          disabled={cancelMutation.isPending}
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                          취소
+                        </Button>
+                        </>
                       ) : (
                         <span className="text-sm text-muted-foreground">-</span>
                       )}

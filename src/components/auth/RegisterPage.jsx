@@ -5,8 +5,8 @@ import { goTo } from "@/components/auth/LoginPage";
 import { setMemberToken } from "@/lib/member-token";
 import { registerMember } from "@/lib/server-fns";
 
-// 회원가입(/register): 추천코드 · 아이디 · 비밀번호 · 전화번호 · 텔레그램 아이디. 이메일 인증 없음.
-// 추천 링크(#/register?ref=코드)로 들어오면 추천코드가 미리 채워집니다.
+// 회원가입(/register): 추천인 아이디 · 아이디 · 비밀번호 · 전화번호 · 텔레그램 아이디. 이메일 인증 없음.
+// 추천 링크(#/register?ref=아이디)로 들어오면 추천인 아이디가 미리 채워집니다.
 const LOGIN_ID_RULE = /^[a-z][a-z0-9_]{3,19}$/;
 
 function referralFromUrl() {
@@ -30,7 +30,7 @@ export function RegisterPage() {
 
   function check() {
     const loginId = form.login_id.trim().toLowerCase();
-    if (!form.referral_code.trim()) return "추천코드를 입력해 주세요.";
+    if (!form.referral_code.trim()) return "추천인 아이디를 입력해 주세요.";
     if (!LOGIN_ID_RULE.test(loginId)) return "아이디는 영문 소문자로 시작하는 4~20자(영문 소문자·숫자·_)로 입력해 주세요.";
     if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password)) {
       return "비밀번호는 영문과 숫자를 포함해 8자 이상으로 입력해 주세요.";
@@ -70,8 +70,8 @@ export function RegisterPage() {
     <AuthShell active="register">
       <AuthErrorBox>{error}</AuthErrorBox>
       <form onSubmit={submit} className="space-y-5" noValidate>
-        <AuthField id="reg-ref" label="추천코드" required>
-          <input id="reg-ref" className={AUTH_INPUT_CLASS} placeholder="추천코드를 입력하세요" autoCapitalize="characters" spellCheck={false} value={form.referral_code} onChange={set("referral_code", (v) => v.toUpperCase())} maxLength={120} />
+        <AuthField id="reg-ref" label="추천인 아이디" required>
+          <input id="reg-ref" className={AUTH_INPUT_CLASS} placeholder="추천인 아이디를 입력하세요" autoCapitalize="none" spellCheck={false} value={form.referral_code} onChange={set("referral_code", (v) => v.toLowerCase())} maxLength={120} />
         </AuthField>
         <AuthField id="reg-id" label="ID" required hint="영문 소문자로 시작, 영문 소문자·숫자·_ 4~20자">
           <input id="reg-id" className={AUTH_INPUT_CLASS} placeholder="ID를 입력하세요" autoComplete="username" autoCapitalize="none" spellCheck={false} value={form.login_id} onChange={set("login_id", (v) => v.toLowerCase())} maxLength={20} />
@@ -92,7 +92,7 @@ export function RegisterPage() {
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {busy ? "가입 중..." : "등록하기"}
         </button>
-        <p className="text-center text-xs text-[#7d8985]">가입 후 관리자 승인이 끝나면 활동을 시작할 수 있습니다.</p>
+        <p className="text-center text-xs text-weak">가입 후 관리자 승인이 끝나면 활동을 시작할 수 있습니다.</p>
       </form>
     </AuthShell>
   );

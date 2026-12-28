@@ -74,7 +74,7 @@ export default function PackageDialog({ open, onOpenChange, pkg }) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="package-price">가격 (원)</Label>
+            <Label htmlFor="package-price">가격 (P)</Label>
             <Input
               id="package-price"
               type="number"

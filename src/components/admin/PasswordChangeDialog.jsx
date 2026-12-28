@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 // 관리자 비밀번호 규칙: 영문+숫자 8~64자 (서버도 같은 규칙으로 확인합니다)
 const passwordOk = (value) => value.length >= 8 && value.length <= 64 && /[A-Za-z]/.test(value) && /[0-9]/.test(value);
 
-const EMPTY_FORM = { current: "", next: "", confirm: "" };
+const EMPTY_FORM = { next: "", confirm: "" };
 
 export default function PasswordChangeDialog() {
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export default function PasswordChangeDialog() {
 
   const mutation = useMutation({
     mutationFn: () =>
-      changeMyPassword({ data: { current_password: form.current, new_password: form.next } }),
+      changeMyPassword({ data: { new_password: form.next } }),
     onSuccess: () => {
       toast.success("비밀번호를 변경했습니다.");
       setForm(EMPTY_FORM);
@@ -30,10 +30,6 @@ export default function PasswordChangeDialog() {
 
   function submit(event) {
     event.preventDefault();
-    if (!form.current) {
-      toast.error("현재 비밀번호를 입력해 주세요.");
-      return;
-    }
     if (!form.next) {
       toast.error("새 비밀번호를 입력해 주세요.");
       return;
@@ -66,21 +62,9 @@ export default function PasswordChangeDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>비밀번호 변경</DialogTitle>
-          <DialogDescription>현재 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다.</DialogDescription>
+          <DialogDescription>관리자 로그인 비밀번호를 새 비밀번호로 바꿉니다.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="password-current">현재 비밀번호</Label>
-            <Input
-              id="password-current"
-              type="password"
-              autoComplete="current-password"
-              value={form.current}
-              onChange={(e) => setForm({ ...form, current: e.target.value })}
-              disabled={mutation.isPending}
-              required
-            />
-          </div>
           <div className="space-y-2">
             <Label htmlFor="password-next">새 비밀번호</Label>
             <Input

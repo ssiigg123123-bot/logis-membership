@@ -1,70 +1,90 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LogOut, ShieldCheck, UserRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LogOut, User } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
 import { BRAND_NAME, LOGO_URL } from "@/lib/brand";
+import { ADMIN_MENU, isMenuActive } from "@/components/admin/adminMenu";
+import { MEMBER_MENU, memberMenuActive } from "@/components/partner/memberMenu";
+
+const PAGE_NAMES = {
+  "/admin": "대시보드",
+  "/admin/partners": "회원관리",
+  "/admin/genealogy": "계보도",
+  "/admin/revenue": "매출 관리",
+  "/admin/packages": "패키지 관리",
+  "/admin/withdrawals": "출금 관리",
+  "/admin/fees": "수당 관리",
+  "/admin/notices": "공지사항",
+  "/admin/settings": "설정",
+  "/dashboard": "대시보드",
+  "/packages": "패키지",
+  "/withdraw": "출금",
+  "/genealogy": "계보도",
+};
 
 export default function AppShell({ user, children }) {
   const { logout } = useAuth();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const location = useRouterState({ select: (state) => state.location });
+  const pathname = location.pathname.replace(/\/+$/, "") || "/";
+  const hash = (location.hash || "").replace(/^#/, "");
   const isAdmin = user?.role === "admin";
-  const navItems = isAdmin
-    ? [{ to: "/admin", label: "관리자 페이지", icon: ShieldCheck }]
-    : [{ to: "/dashboard", label: "내 파트너 페이지", icon: UserRound }];
+  const pageName = PAGE_NAMES[pathname] || "";
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">
+    <div className="min-h-screen bg-background pb-24 lg:pb-0">
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to={isAdmin ? "/admin" : "/dashboard"} className="flex items-center gap-2.5">
-            <img src={LOGO_URL} alt="" width="36" height="36" className="h-9 w-9 rounded-xl object-cover" />
-            <span className="leading-tight">
-              <span className="block text-sm font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
-              <span className="block text-[11px] text-muted-foreground">{isAdmin ? "관리자 센터" : "파트너 센터"}</span>
-            </span>
+          <Link to={isAdmin ? "/admin" : "/dashboard"} className="flex min-w-0 items-center gap-2.5">
+            <img src={LOGO_URL} alt="" width="36" height="36" className="h-9 w-9 shrink-0 rounded-full object-contain" />
+            <span className="truncate text-[15px] font-extrabold tracking-tight text-foreground">{BRAND_NAME}</span>
+            {pageName ? <span className="hidden truncate text-sm text-muted-foreground sm:inline">/ {pageName}</span> : null}
           </Link>
 
-          <nav className="flex items-center gap-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = item.to === "/admin" ? pathname.startsWith("/admin") : pathname === item.to;
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                    active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
           <div className="flex items-center gap-2">
-            <div className="hidden text-right sm:block">
-              <p className="max-w-[180px] truncate text-sm font-semibold leading-tight text-foreground">
-                {user?.full_name || user?.login_id || user?.email}
-              </p>
-              <p className="text-xs text-muted-foreground">{isAdmin ? "관리자" : "파트너"}</p>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => logout()}
-              className="text-muted-foreground hover:text-foreground"
+            {/* 로그인한 사람의 이름은 보여주지 않습니다. */}
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/30 bg-accent text-lime"
+              title={isAdmin ? (user?.kind === "staff" ? "부관리자" : "관리자") : "회원"}
             >
-              <LogOut className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
-              <span className="hidden sm:inline">로그아웃</span>
-            </Button>
+              <User className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground"
+              aria-label="로그아웃"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
+
       <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+
+      {/* 휴대폰 아래 메뉴 */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/5 bg-background/95 backdrop-blur lg:hidden" aria-label="메뉴">
+        <div className="flex gap-1 overflow-x-auto px-2 py-2">
+          {(isAdmin ? ADMIN_MENU : MEMBER_MENU).map((item) => {
+            const Icon = item.icon;
+            const active = isAdmin ? isMenuActive(pathname, item.to, item.exact) : memberMenuActive(item, pathname, hash);
+            return (
+              <Link
+                key={item.key}
+                to={item.to}
+                hash={item.hash}
+                className={cn(
+                  "flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium",
+                  active ? "bg-accent text-lime" : "text-muted-foreground",
+                )}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

@@ -18,11 +18,11 @@ import { formatDate, formatWon } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  green: "bg-emerald-50 text-emerald-600",
-  amber: "bg-amber-50 text-amber-600",
-  blue: "bg-sky-50 text-sky-600",
-  violet: "bg-violet-50 text-violet-600",
-  rose: "bg-rose-50 text-rose-600",
+  green: "bg-lime-400/10 text-lime-300",
+  amber: "bg-amber-400/10 text-amber-300",
+  blue: "bg-cyan-400/10 text-cyan-300",
+  violet: "bg-violet-400/10 text-violet-300",
+  rose: "bg-rose-400/10 text-rose-300",
 };
 
 function SectionTitle({ children }) {
@@ -37,7 +37,7 @@ function SectionTitle({ children }) {
 
 function StatTile({ icon: Icon, label, value, note, tone = "green", alert = false }) {
   return (
-    <div className={cn("rounded-xl border bg-card px-4 py-3 shadow-sm", alert ? "border-amber-300" : "border-border")}>
+    <div className={cn("rounded-xl border bg-card px-4 py-3 shadow-sm", alert ? "border-amber-400/50" : "border-border")}>
       <div className="flex items-center gap-2">
         <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md", TONES[tone])}>
           <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -51,9 +51,11 @@ function StatTile({ icon: Icon, label, value, note, tone = "green", alert = fals
 }
 
 const SHORTCUTS = [
-  { to: "/admin/partners", label: "파트너 관리", icon: Users },
+  { to: "/admin/partners", label: "회원 관리", icon: Users },
   { to: "/admin/revenue", label: "매출 관리", icon: TrendingUp },
-  { to: "/admin/fees", label: "추천 수수료 지급", icon: Wallet },
+  { to: "/admin/fees", label: "수당 관리", icon: Wallet },
+  { to: "/admin/withdrawals", label: "출금 관리", icon: Banknote },
+  { to: "/admin/genealogy", label: "계보도", icon: Network },
   { to: "/admin/packages", label: "패키지 · 구매 관리", icon: ShoppingCart },
 ];
 
@@ -72,12 +74,17 @@ export default function AdminDashboard({ data }) {
     { icon: CreditCard, label: "구매 신청 처리 대기", value: `${num(total.orderPending)}건`, tone: "rose", alert: total.orderPending > 0 },
     { icon: Landmark, label: "계좌 변경 승인 대기", value: `${num(total.bankPending)}건`, tone: "rose", alert: total.bankPending > 0 },
     { icon: Package, label: "등록 패키지", value: `${num(total.packageCount)}개`, tone: "violet" },
+    { icon: Wallet, label: "배당금 지급 완료", value: formatWon(total.dividendPaid), note: "매출 × 일 배당률, 300% 한도", tone: "green" },
+    { icon: Clock, label: "오늘 밤 지급 예정 배당금", value: formatWon(total.dividendPending), tone: "blue" },
+    { icon: Banknote, label: "출금 신청 대기", value: `${num(total.withdrawalPending)}건`, note: formatWon(total.withdrawalPendingAmount), tone: "rose", alert: total.withdrawalPending > 0 },
+    { icon: BadgeCheck, label: "출금 완료 합계", value: formatWon(total.withdrawalDone), tone: "green" },
   ];
 
   const dayTiles = [
     { icon: UserPlus, label: "당일 신규 가입", value: `${num(day.newPartners)}명`, tone: "green" },
     { icon: TrendingUp, label: "당일 매출", value: formatWon(day.revenue), note: `${num(day.revenueCount)}건`, tone: "blue" },
     { icon: Receipt, label: "당일 추천수당 발생", value: formatWon(day.fee), tone: "violet" },
+    { icon: Wallet, label: "당일 배당금 지급", value: formatWon(day.dividendPaid), note: "오늘 0시 지급분", tone: "green" },
     { icon: BadgeCheck, label: "당일 추천수당 지급", value: formatWon(day.feePaid), tone: "green" },
     { icon: ShoppingCart, label: "당일 구매 신청", value: formatWon(day.orderTotal), note: `${num(day.orderCount)}건`, tone: "amber" },
   ];
@@ -108,7 +115,7 @@ export default function AdminDashboard({ data }) {
             {depthCounts.map((row) => (
               <li key={row.label} className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
                 <span className="text-foreground">{row.label}</span>
-                <span className="font-mono font-semibold tabular-nums text-emerald-700">{num(row.count)}</span>
+                <span className="font-mono font-semibold tabular-nums text-lime">{num(row.count)}</span>
               </li>
             ))}
           </ul>
@@ -121,9 +128,9 @@ export default function AdminDashboard({ data }) {
               <Link
                 key={item.to}
                 to={item.to}
-                className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+                className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-accent"
               >
-                <Icon className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+                <Icon className="h-5 w-5 text-lime" aria-hidden="true" />
                 {item.label}
               </Link>
             );

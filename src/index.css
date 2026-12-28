@@ -5,44 +5,46 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 210 25% 97%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 222 47% 18%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 214 25% 94%;
-    --secondary-foreground: 222 47% 15%;
-    --muted: 214 25% 95%;
-    --muted-foreground: 215 16% 45%;
-    --accent: 214 32% 93%;
-    --accent-foreground: 222 47% 15%;
-    --destructive: 0 72% 51%;
+    :root {
+    /* APR GLOBAL 다크 테마: 거의 검정 배경, 라임 강조, 시안 보조 */
+    --background: 60 6% 4%;
+    --foreground: 60 9% 96%;
+    --card: 60 5% 7%;
+    --card-foreground: 60 9% 96%;
+    --popover: 60 5% 8%;
+    --popover-foreground: 60 9% 96%;
+    --primary: 79 92% 58%;
+    --primary-foreground: 80 60% 6%;
+    --secondary: 60 4% 13%;
+    --secondary-foreground: 60 9% 96%;
+    --muted: 60 4% 12%;
+    --muted-foreground: 60 4% 62%;
+    --accent: 79 40% 14%;
+    --accent-foreground: 79 92% 70%;
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 98%;
-    --border: 214 20% 88%;
-    --input: 214 20% 86%;
-    --ring: 222 47% 30%;
-    --chart-1: 222 47% 35%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 43 74% 49%;
-    --chart-4: 197 37% 24%;
-    --chart-5: 27 87% 57%;
-    --radius: 0.75rem;
+    --border: 60 4% 15%;
+    --input: 60 4% 18%;
+    --ring: 79 92% 58%;
+    --chart-1: 79 92% 58%;
+    --chart-2: 186 72% 55%;
+    --chart-3: 43 90% 60%;
+    --chart-4: 262 70% 70%;
+    --chart-5: 340 75% 62%;
+    --radius: 0.9rem;
     --font-heading: 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
     --font-body: 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
     --font-display: 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 222 47% 20%;
-    --sidebar-primary: 222 47% 18%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 214 32% 93%;
-    --sidebar-accent-foreground: 222 47% 15%;
-    --sidebar-border: 214 20% 88%;
-    --sidebar-ring: 222 47% 30%;
+    --sidebar-background: 60 5% 6%;
+    --sidebar-foreground: 60 9% 92%;
+    --sidebar-primary: 79 92% 58%;
+    --sidebar-primary-foreground: 80 60% 6%;
+    --sidebar-accent: 79 40% 14%;
+    --sidebar-accent-foreground: 79 92% 70%;
+    --sidebar-border: 60 4% 15%;
+    --sidebar-ring: 79 92% 58%;
+    color-scheme: dark;
   }
 
   .dark {
@@ -89,4 +91,45 @@
   body {
     @apply bg-background text-foreground font-body antialiased;
   }
+}
+
+@layer components {
+  /* 카드 위쪽 시안→라임 그라데이션 선, 아래쪽 은은한 라임 빛 */
+  .apr-card {
+    position: relative;
+    overflow: hidden;
+    background-image: radial-gradient(120% 60% at 0% 100%, hsl(79 92% 58% / 0.06), transparent 60%);
+  }
+  .apr-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 8% auto 8%;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, hsl(186 72% 55% / 0.85), hsl(79 92% 58% / 0.9));
+    pointer-events: none;
+  }
+  .label-xs {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+  .icon-chip {
+    display: inline-flex;
+    height: 2.5rem;
+    width: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.75rem;
+    border: 1px solid hsl(186 72% 55% / 0.25);
+    background: hsl(186 72% 55% / 0.08);
+    color: hsl(186 72% 60%);
+  }
+  .text-lime { color: hsl(79 92% 62%); }
+  .text-cyan { color: hsl(186 72% 60%); }
+  .text-weak { color: hsl(60 4% 52%); }
+  .btn-glow { box-shadow: 0 0 24px -6px hsl(79 92% 58% / 0.6); }
+  .num { font-variant-numeric: tabular-nums; }
 }
