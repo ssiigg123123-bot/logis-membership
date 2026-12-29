@@ -47,13 +47,13 @@ export function AuthShell({ active, children }) {
       <div className="pointer-events-none absolute left-1/2 top-[-8%] h-[620px] w-[620px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(190,242,100,0.10)_0%,rgba(34,211,238,0.05)_45%,transparent_70%)]" />
 
       <div className="relative mx-auto flex w-full max-w-[500px] flex-col items-center">
-        <img
-          src={LOGO_URL}
-          alt="APR GLOBAL 로고"
-          width="132"
-          height="132"
-          className="h-[112px] w-[112px] rounded-full object-contain shadow-[0_0_60px_-10px_rgba(212,166,63,0.55)] sm:h-[132px] sm:w-[132px]"
-        />
+        {/* 로고: 코인이 왼쪽으로 천천히 도는 모션 (앞뒷면 모두 같은 그림) */}
+        <div className="coin-stage h-[112px] w-[112px] sm:h-[132px] sm:w-[132px]">
+          <div className="coin-spin-left">
+            <img src={LOGO_URL} alt="APR GLOBAL 로고" width="132" height="132" className="coin-face" />
+            <img src={LOGO_URL} alt="" aria-hidden="true" width="132" height="132" className="coin-face coin-back" />
+          </div>
+        </div>
 
         <h1 className="mt-6 whitespace-nowrap pl-[0.14em] text-center text-[40px] font-black leading-none tracking-[0.14em] sm:text-[58px]">
           <span className="bg-gradient-to-b from-[#ffffff] via-[#9aa3a7] to-[#4e575b] bg-clip-text text-transparent [-webkit-text-stroke:0.5px_#7d868a]">

@@ -195,3 +195,33 @@
     font-weight: 600;
   }
 }
+
+/* 로그인 화면 코인 로고: 세로축으로 왼쪽(반시계)으로 천천히 회전 */
+@layer components {
+  .coin-stage { perspective: 800px; filter: drop-shadow(0 0 22px rgba(212, 166, 63, 0.45)); }
+  .coin-spin-left {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    transform-style: preserve-3d;
+    animation: coin-spin-left 8s linear infinite;
+  }
+  .coin-face {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    border-radius: 9999px;
+    object-fit: contain;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .coin-back { transform: rotateY(180deg); }
+  @keyframes coin-spin-left {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(-360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .coin-spin-left { animation: none; }
+  }
+}
