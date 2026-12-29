@@ -8,10 +8,10 @@ import RevenueTable from "./RevenueTable";
 import FeeTable from "./FeeTable";
 import NoticeList from "./NoticeList";
 import MemberPage from "./MemberPage";
-import ReferralLinkBar from "./ReferralLinkBar";
+import NeonHero from "./NeonHero";
 
 // 대시보드는 요약 카드만 보여주고, 수당·매출·공지는 메뉴(#fees, #revenue, #notices)로 엽니다.
-export default function PartnerDashboard({ data }) {
+export default function PartnerDashboard({ data, tree }) {
   const { partner, summary, monthLabel, revenues = [], fees = [], notices = [] } = data;
   const hash = useRouterState({ select: (state) => (state.location.hash || "").replace(/^#/, "") });
 
@@ -23,27 +23,26 @@ export default function PartnerDashboard({ data }) {
         if (hash === "notices") return <NoticeList notices={notices} />;
         return (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="label-xs">MY PAGE</p>
-                <h1 className="mt-2 flex flex-wrap items-center gap-2 text-[26px] font-extrabold tracking-[-0.03em] text-foreground">
-                  {partner.name}
+                <p className="text-sm text-muted-foreground">다시 오신 것을 환영합니다</p>
+                <h1 className="mt-0.5 flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
+                  {partner.login_id}
                   <Badge variant="outline" className={PARTNER_STATUS_CLASSES[partner.status]}>
                     {PARTNER_STATUS_LABELS[partner.status]}
                   </Badge>
                 </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  아이디 <span className="font-semibold text-foreground">{partner.login_id}</span> · 추천 코드{" "}
-                  <span className="font-semibold text-lime">{partner.login_id}</span>
-                </p>
               </div>
               <Button variant="outline" size="sm" onClick={openEdit} className="lg:hidden">
                 <Settings className="h-4 w-4" aria-hidden="true" />
                 정보 수정
               </Button>
             </div>
-            <ReferralLinkBar referralCode={partner.login_id} />
-            <PartnerSummaryCards summary={summary} monthLabel={monthLabel} />
+            <NeonHero partner={partner} summary={summary} tree={tree} />
+            <div>
+              <h2 className="mb-3 text-base font-bold text-foreground">상세 현황</h2>
+              <PartnerSummaryCards summary={summary} monthLabel={monthLabel} hide={["출금 가능 금액", "일 배당금", "누적 배당금"]} />
+            </div>
           </>
         );
       }}

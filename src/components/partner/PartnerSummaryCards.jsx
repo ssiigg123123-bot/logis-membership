@@ -2,7 +2,7 @@ import { Banknote, CalendarDays, CircleDollarSign, Coins, Gift, TrendingUp, User
 import { Card, CardContent } from "@/components/ui/card";
 import { formatWon } from "@/lib/format";
 
-export default function PartnerSummaryCards({ summary, monthLabel }) {
+export default function PartnerSummaryCards({ summary, monthLabel, hide = [] }) {
   const items = [
     { label: "출금 가능 금액", value: formatWon(summary.withdrawable), icon: Banknote, hint: "수당 + 배당금 − 출금", strong: true },
     { label: "일 배당금", value: formatWon(summary.dividendDaily), icon: Gift, hint: "오늘 밤 12시 지급 예정" },
@@ -12,7 +12,7 @@ export default function PartnerSummaryCards({ summary, monthLabel }) {
     { label: "누적 매출", value: formatWon(summary.revenueTotal), icon: TrendingUp, hint: `총 ${summary.revenueCount}건` },
     { label: "직접 추천", value: `${(summary.referralCount ?? 0).toLocaleString("ko-KR")}명`, icon: Users, hint: "내가 추천한 회원" },
     { label: "누적 출금", value: formatWon(summary.withdrawn), icon: Banknote, hint: "출금 대기 + 완료" },
-  ];
+  ].filter((item) => !hide.includes(item.label));
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

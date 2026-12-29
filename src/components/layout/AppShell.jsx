@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { LogOut, User } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,13 @@ export default function AppShell({ user, children }) {
   const hash = (location.hash || "").replace(/^#/, "");
   const isAdmin = user?.role === "admin";
   const pageName = PAGE_NAMES[pathname] || "";
+
+  // 회원 화면만 네온 테마를 씁니다. 팝업 창도 같은 색이 되도록 html에 붙입니다.
+  useEffect(() => {
+    if (isAdmin) return undefined;
+    document.documentElement.classList.add("theme-neon");
+    return () => document.documentElement.classList.remove("theme-neon");
+  }, [isAdmin]);
 
   return (
     <div className="min-h-screen bg-background pb-24 lg:pb-0">
@@ -63,8 +71,16 @@ export default function AppShell({ user, children }) {
       <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
 
       {/* 휴대폰 아래 메뉴 */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/5 bg-background/95 backdrop-blur lg:hidden" aria-label="메뉴">
-        <div className="flex gap-1 overflow-x-auto px-2 py-2">
+      <nav
+        className={cn(
+          "fixed z-30 backdrop-blur lg:hidden",
+          isAdmin
+            ? "inset-x-0 bottom-0 border-t border-white/5 bg-background/95"
+            : "inset-x-3 bottom-3 rounded-2xl border border-white/10 bg-card/90 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)]",
+        )}
+        aria-label="메뉴"
+      >
+        <div className={cn("flex gap-1 overflow-x-auto py-2", isAdmin ? "px-2" : "px-1.5")}>
           {(isAdmin ? ADMIN_MENU : MEMBER_MENU).map((item) => {
             const Icon = item.icon;
             const active = isAdmin ? isMenuActive(pathname, item.to, item.exact) : memberMenuActive(item, pathname, hash);
@@ -75,7 +91,11 @@ export default function AppShell({ user, children }) {
                 hash={item.hash}
                 className={cn(
                   "flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium",
-                  active ? "bg-accent text-lime" : "text-muted-foreground",
+                  active
+                    ? isAdmin
+                      ? "bg-accent text-lime"
+                      : "bg-primary font-bold text-primary-foreground"
+                    : "text-muted-foreground",
                 )}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
