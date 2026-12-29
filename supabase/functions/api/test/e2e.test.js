@@ -125,6 +125,22 @@ Deno.test({
       eq([admin1.packages.length, admin1.orders.length], [2, 1], "admin lists");
       const confirmed = await call("adminUpdatePackageOrder", { id: order.id, status: "confirmed" }, admin.token);
       eq(confirmed.status, "confirmed", "order confirmed");
+      // 처리 완료하면 주문 금액으로 오늘 매출이 자동 등록됩니다 (한 번만).
+      const revs = await call("listAdminRevenues", {}, admin.token);
+      const orderRev = revs.find((r) => r.id === confirmed.revenue_id);
+      eq([Boolean(confirmed.revenue_id), orderRev?.amount, orderRev?.partner_id], [true, 500, mid.id], "order revenue");
+      const again = await call("adminUpdatePackageOrder", { id: order.id, status: "confirmed" }, admin.token);
+      eq(again.revenue_id, confirmed.revenue_id, "no duplicate revenue");
+      eq((await call("listAdminRevenues", {}, admin.token)).length, revs.length, "revenue count same");
+      await fails(call("adminUpdatePackageOrder", { id: order.id, status: "pending" }, admin.token), "되돌릴 수 없");
+      await fails(call("adminRegisterOrderRevenue", { id: order.id }, admin.token), "이미 매출");
+      // 예전 방식으로 처리 완료만 된 주문(매출 없음) → 매출 등록 버튼
+      const legacy = await call("requestPackagePurchase", { package_id: p1.id }, midTok);
+      await fails(call("adminRegisterOrderRevenue", { id: legacy.id }, admin.token), "처리 완료된 주문만");
+      await sql`update package_orders set status = 'confirmed' where id = ${legacy.id}`;
+      const reg = await call("adminRegisterOrderRevenue", { id: legacy.id }, admin.token);
+      const legacyRev = (await call("listAdminRevenues", {}, admin.token)).find((r) => r.id === reg.revenue_id);
+      eq([reg.status, legacyRev?.amount], ["confirmed", 1000], "legacy order registered");
       eq((await call("getPartnerDashboard", {}, midTok)).packageOrders[0].status, "confirmed", "member sees confirmed");
       await call("adminDeletePackage", { id: p2.id }, admin.token);
       eq((await call("listAdminPackages", {}, admin.token)).packages.length, 1, "deleted");

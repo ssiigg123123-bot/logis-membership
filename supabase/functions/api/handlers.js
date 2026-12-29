@@ -1100,22 +1100,39 @@ export const adminCreateRevenue = createServerFn({ method: "POST" })
     assertAdmin(context);
     const svcClient = svc(context);
     const partner = await svcClient.entities.Partner.get(data.partner_id);
-    if (partner.status !== "active") throw new Error("승인된 회원에게만 매출을 등록할 수 있습니다.");
-
-    const revenue = await svcClient.entities.Revenue.create({
-      partner_id: partner.id,
-      partner_user_id: partner.user_id,
-      partner_name: partner.name,
-      revenue_date: data.revenue_date,
-      amount: data.amount,
-      description: data.description,
-    });
-
-    const rates = await getReferralRates(svcClient);
-    const fees = await createReferralFees(svcClient, partner, revenue, rates);
-
-    return { revenue, fees };
+    return await createRevenueWithFees(svcClient, partner, data);
   });
+
+// 매출 1건 + 20단계 추천 수당 (관리자 매출 등록과 패키지 주문 처리 완료가 같이 씁니다)
+async function createRevenueWithFees(svcClient, partner, { revenue_date, amount, description }) {
+  if (partner.status !== "active") throw new Error("승인된 회원에게만 매출을 등록할 수 있습니다.");
+  const revenue = await svcClient.entities.Revenue.create({
+    partner_id: partner.id,
+    partner_user_id: partner.user_id,
+    partner_name: partner.name,
+    revenue_date,
+    amount,
+    description,
+  });
+  const rates = await getReferralRates(svcClient);
+  const fees = await createReferralFees(svcClient, partner, revenue, rates);
+  return { revenue, fees };
+}
+
+// 처리 완료된 패키지 주문을 매출로 등록합니다 (이미 등록된 주문은 다시 등록하지 않습니다).
+async function registerOrderRevenue(svcClient, order) {
+  if (order.revenue_id) throw new Error("이미 매출로 등록된 주문입니다.");
+  const amount = Number(order.price) || 0;
+  if (amount <= 0) throw new Error("가격이 0P인 주문은 매출로 등록할 수 없습니다.");
+  const partner = await svcClient.entities.Partner.get(order.partner_id);
+  const { revenue, fees } = await createRevenueWithFees(svcClient, partner, {
+    revenue_date: kstDateString(),
+    amount,
+    description: `패키지: ${order.package_name || ""}`.slice(0, 200),
+  });
+  const updated = await svcClient.entities.PackageOrder.update(order.id, { status: "confirmed", revenue_id: revenue.id });
+  return { order: updated, revenue, fees };
+}
 
 export const adminUpdateRevenue = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -1314,9 +1331,29 @@ export const adminUpdatePackageOrder = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1), status: z.enum(["pending", "confirmed"]) }))
   .handler(async ({ data, context }) => {
     assertAdmin(context);
-    const order = await svc(context).entities.PackageOrder.get(data.id);
+    const svcClient = svc(context);
+    const order = await svcClient.entities.PackageOrder.get(data.id);
     if (order.status === "cancelled") throw new Error("취소된 주문은 바꿀 수 없습니다.");
-    return await svc(context).entities.PackageOrder.update(data.id, { status: data.status });
+    if (order.status === "confirmed") {
+      // 처리 완료하면 매출이 등록되므로 되돌리지 않습니다.
+      if (data.status === "pending") throw new Error("처리 완료된 주문은 되돌릴 수 없습니다.");
+      return order;
+    }
+    if (data.status === "pending") return order;
+    // 대기 → 처리 완료: 주문 금액으로 오늘 날짜 매출을 등록합니다 (배당금·추천 수당 발생).
+    return (await registerOrderRevenue(svcClient, order)).order;
+  });
+
+// 예전에 처리 완료만 하고 매출로 등록하지 않은 주문을 매출로 등록합니다.
+export const adminRegisterOrderRevenue = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const svcClient = svc(context);
+    const order = await svcClient.entities.PackageOrder.get(data.id);
+    if (order.status !== "confirmed") throw new Error("처리 완료된 주문만 매출로 등록할 수 있습니다.");
+    return (await registerOrderRevenue(svcClient, order)).order;
   });
 // ---------------------------------------------------------------------------
 // 관리자 대시보드: 총합 현황 · 당일 현황(한국 시간 기준) · 추천 단계별 인원

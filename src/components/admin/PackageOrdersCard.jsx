@@ -1,9 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@/lib/server-fns";
-import { Check, X } from "lucide-react";
+import { Check, TrendingUp, X } from "lucide-react";
 import { toast } from "sonner";
-import { adminCancelPackageOrder, adminUpdatePackageOrder } from "@/lib/server-fns";
+import { adminCancelPackageOrder, adminRegisterOrderRevenue, adminUpdatePackageOrder } from "@/lib/server-fns";
 import ExcelDownloadButton from "./ExcelDownloadButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,11 +18,21 @@ export default function PackageOrdersCard({ orders }) {
   const mutation = useMutation({
     mutationFn: (id) => updateOrder({ data: { id, status: "confirmed" } }),
     onSuccess: () => {
-      toast.success("구매 신청을 처리 완료로 변경했습니다.");
+      toast.success("처리 완료했습니다. 주문 금액이 오늘 매출로 등록되었습니다.");
       queryClient.invalidateQueries();
       router.invalidate();
     },
     onError: (err) => toast.error(err?.message || "상태 변경에 실패했습니다."),
+  });
+  const registerRevenue = useServerFn(adminRegisterOrderRevenue);
+  const registerMutation = useMutation({
+    mutationFn: (id) => registerRevenue({ data: { id } }),
+    onSuccess: () => {
+      toast.success("주문 금액을 오늘 매출로 등록했습니다.");
+      queryClient.invalidateQueries();
+      router.invalidate();
+    },
+    onError: (err) => toast.error(err?.message || "매출 등록에 실패했습니다."),
   });
   const cancelOrder = useServerFn(adminCancelPackageOrder);
   const cancelMutation = useMutation({
@@ -77,7 +87,16 @@ export default function PackageOrdersCard({ orders }) {
                     <TableCell className="whitespace-nowrap text-right">
                       {order.status === "pending" ? (
                         <>
-                        <Button size="sm" variant="outline" onClick={() => mutation.mutate(order.id)} disabled={mutation.isPending}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            window.confirm(
+                              `${order.partner_name}님의 ${order.package_name}(${formatWon(order.price)})을 처리 완료할까요?\n오늘 날짜 매출로 등록되어 배당금과 추천 수당이 생기고, 되돌릴 수 없습니다.`,
+                            ) && mutation.mutate(order.id)
+                          }
+                          disabled={mutation.isPending}
+                        >
                           <Check className="mr-1 h-4 w-4" aria-hidden="true" />
                           처리 완료
                         </Button>
@@ -92,6 +111,22 @@ export default function PackageOrdersCard({ orders }) {
                           취소
                         </Button>
                         </>
+                      ) : order.status === "confirmed" && !order.revenue_id ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            window.confirm(
+                              `${order.partner_name}님의 ${order.package_name}(${formatWon(order.price)})을 오늘 날짜 매출로 등록할까요?\n배당금과 추천 수당이 생기고, 되돌릴 수 없습니다.`,
+                            ) && registerMutation.mutate(order.id)
+                          }
+                          disabled={registerMutation.isPending}
+                        >
+                          <TrendingUp className="mr-1 h-4 w-4" aria-hidden="true" />
+                          매출 등록
+                        </Button>
+                      ) : order.status === "confirmed" ? (
+                        <span className="text-xs text-muted-foreground">매출 등록됨</span>
                       ) : (
                         <span className="text-sm text-muted-foreground">-</span>
                       )}
