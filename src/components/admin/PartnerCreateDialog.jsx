@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PARTNER_STATUS_LABELS } from "@/lib/format";
+import { COINS } from "@/lib/coins";
 
 const EMPTY_FORM = {
   login_id: "",
@@ -20,6 +21,7 @@ const EMPTY_FORM = {
   phone: "",
   telegram_id: "",
   bank_account: "",
+  bnb_address: "",
   referral_code: "",
   status: "active",
   memo: "",
@@ -184,17 +186,23 @@ export default function PartnerCreateDialog() {
               />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="create-partner-bank">정산 계좌</Label>
-            <Input
-              id="create-partner-bank"
-              value={form.bank_account}
-              onChange={(e) => setForm({ ...form, bank_account: e.target.value })}
-              placeholder="은행 / 계좌번호 / 예금주"
-              maxLength={120}
-              disabled={mutation.isPending}
-            />
-          </div>
+          {COINS.map((c) => (
+            <div key={c.key} className="space-y-2">
+              <Label htmlFor={`create-partner-addr-${c.key}`}>
+                {c.label} 출금 주소 <span className="font-normal text-muted-foreground">({c.network} · 선택)</span>
+              </Label>
+              <Input
+                id={`create-partner-addr-${c.key}`}
+                value={form[c.field]}
+                onChange={(e) => setForm({ ...form, [c.field]: e.target.value })}
+                placeholder={c.placeholder}
+                maxLength={120}
+                spellCheck={false}
+                className="font-mono text-sm"
+                disabled={mutation.isPending}
+              />
+            </div>
+          ))}
           <div className="space-y-2">
             <Label htmlFor="create-partner-ref">추천인 (선택)</Label>
             <Select

@@ -125,9 +125,9 @@ export default function PartnersTab() {
                         {partner.login_id || partner.user_email || "아이디 없음"}
                         {partner.telegram_id ? ` · @${partner.telegram_id}` : ""}
                       </p>
-                      {partner.bank_account_pending && (
+                      {(partner.bank_account_pending || partner.bnb_address_pending) && (
                         <Badge variant="outline" className="mt-1 border-amber-300 bg-amber-50 text-amber-800">
-                          계좌 변경 요청
+                          주소 변경 요청
                         </Badge>
                       )}
                     </TableCell>

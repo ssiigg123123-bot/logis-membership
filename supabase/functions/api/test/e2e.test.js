@@ -131,14 +131,15 @@ Deno.test({
     });
 
     await t.step("bank change approval (fix 2)", async () => {
-      let r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "A은행 111" }, midTok);
+      let r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }, midTok);
       eq(r.bankStatus, "set", "first set direct");
-      r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "B은행 222" }, midTok);
-      eq([r.bankStatus, r.partner.bank_account, r.partner.bank_account_pending], ["requested", "A은행 111", "B은행 222"], "change pending");
+      await fails(call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", bnb_address: "0x123" }, midTok), "0x로 시작");
+      r = await call("updateMyPartner", { name: "Mid", phone: "010-1111-2222", telegram_id: "midtg", bank_account: "TBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" }, midTok);
+      eq([r.bankStatus, r.partner.bank_account, r.partner.bank_account_pending], ["requested", "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "TBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"], "change pending");
       const fee = (await call("listAdminFees", {}, admin.token)).fees.find((f) => f.beneficiary_partner_id === mid.id);
       await fails(call("adminMarkFeePaid", { id: fee.id }, admin.token), "승인 대기");
       const approved = await call("adminReviewBankChange", { id: mid.id, approve: true }, admin.token);
-      eq([approved.bank_account, approved.bank_account_pending], ["B은행 222", ""], "approved");
+      eq([approved.bank_account, approved.bank_account_pending], ["TBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", ""], "approved");
       const paid = await call("adminMarkFeePaid", { id: fee.id }, admin.token);
       eq(paid.status, "paid", "paid");
       const logs = await call("adminListBankLogs", { partner_id: mid.id }, admin.token);

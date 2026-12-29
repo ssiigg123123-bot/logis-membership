@@ -72,7 +72,7 @@ export default function AdminDashboard({ data }) {
     { icon: Banknote, label: "추천수당 지급 대기", value: formatWon(total.feePending), tone: "amber", alert: total.feePending > 0 },
     { icon: ShoppingCart, label: "총 구매 신청 금액", value: formatWon(total.orderTotal), note: `접수 ${num(total.orderPending)} · 처리 완료 ${num(total.orderConfirmed)}`, tone: "blue" },
     { icon: CreditCard, label: "구매 신청 처리 대기", value: `${num(total.orderPending)}건`, tone: "rose", alert: total.orderPending > 0 },
-    { icon: Landmark, label: "계좌 변경 승인 대기", value: `${num(total.bankPending)}건`, tone: "rose", alert: total.bankPending > 0 },
+    { icon: Landmark, label: "출금 주소 변경 승인 대기", value: `${num(total.bankPending)}건`, tone: "rose", alert: total.bankPending > 0 },
     { icon: Package, label: "등록 패키지", value: `${num(total.packageCount)}개`, tone: "violet" },
     { icon: Wallet, label: "배당금 지급 완료", value: formatWon(total.dividendPaid), note: "매출 × 일 배당률, 300% 한도", tone: "green" },
     { icon: Clock, label: "오늘 밤 지급 예정 배당금", value: formatWon(total.dividendPending), tone: "blue" },

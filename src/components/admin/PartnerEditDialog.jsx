@@ -14,13 +14,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { PARTNER_STATUS_LABELS, formatDate } from "@/lib/format";
 import MemberLoginCard from "./MemberLoginCard";
 import BankChangePanel from "./BankChangePanel";
+import { COINS } from "@/lib/coins";
 
 export default function PartnerEditDialog({ partner: initialPartner, open, onOpenChange }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const updatePartner = useServerFn(adminUpdatePartner);
   const [partner, setPartner] = useState(initialPartner);
-  const [form, setForm] = useState({ name: "", phone: "", telegram_id: "", bank_account: "", status: "pending", memo: "" });
+  const [form, setForm] = useState({ name: "", phone: "", telegram_id: "", bank_account: "", bnb_address: "", status: "pending", memo: "" });
 
   useEffect(() => {
     if (open) setPartner(initialPartner);
@@ -33,6 +34,7 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
         phone: partner.phone || "",
         telegram_id: partner.telegram_id || "",
         bank_account: partner.bank_account || "",
+        bnb_address: partner.bnb_address || "",
         status: partner.status || "pending",
         memo: partner.memo || "",
       });
@@ -95,7 +97,7 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
             partner={partner}
             onReviewed={(updated) => {
               setPartner(updated);
-              setForm((prev) => ({ ...prev, bank_account: updated.bank_account || "" }));
+              setForm((prev) => ({ ...prev, bank_account: updated.bank_account || "", bnb_address: updated.bnb_address || "" }));
               router.invalidate();
             }}
           />
@@ -131,10 +133,22 @@ export default function PartnerEditDialog({ partner: initialPartner, open, onOpe
             <Label htmlFor="admin-partner-telegram">텔레그램 아이디</Label>
             <Input id="admin-partner-telegram" value={form.telegram_id} onChange={(e) => setForm({ ...form, telegram_id: e.target.value })} maxLength={33} placeholder="@ 없이 입력" />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="admin-partner-bank">정산 계좌 (직접 수정 시 이력에 기록됩니다)</Label>
-            <Input id="admin-partner-bank" value={form.bank_account} onChange={(e) => setForm({ ...form, bank_account: e.target.value })} maxLength={120} />
-          </div>
+          {COINS.map((c) => (
+            <div key={c.key} className="space-y-2">
+              <Label htmlFor={`admin-partner-addr-${c.key}`}>
+                {c.label} 출금 주소 <span className="font-normal text-muted-foreground">({c.network} · 직접 수정 시 이력에 기록됩니다)</span>
+              </Label>
+              <Input
+                id={`admin-partner-addr-${c.key}`}
+                value={form[c.field]}
+                onChange={(e) => setForm({ ...form, [c.field]: e.target.value })}
+                maxLength={120}
+                placeholder={c.placeholder}
+                spellCheck={false}
+                className="font-mono text-sm"
+              />
+            </div>
+          ))}
           <div className="space-y-2">
             <Label htmlFor="admin-partner-memo">메모</Label>
             <Textarea id="admin-partner-memo" value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} maxLength={300} rows={2} placeholder="관리자만 확인할 메모" />

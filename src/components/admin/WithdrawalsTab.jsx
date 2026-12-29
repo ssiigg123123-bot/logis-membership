@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate, formatWon, WITHDRAWAL_STATUS_CLASSES, WITHDRAWAL_STATUS_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import ExcelDownloadButton from "./ExcelDownloadButton";
+import { COIN_BY_KEY, coinTitle } from "@/lib/coins";
 
 const FILTERS = [
   { key: "pending", label: "대기" },
@@ -44,7 +45,7 @@ export default function WithdrawalsTab({ withdrawals }) {
       mutation.mutate({ action, id: w.id, memo });
       return;
     }
-    const extra = action === "complete" ? `\n계좌: ${w.bank_account}\n실제로 송금한 뒤 눌러 주세요.` : "\n취소하면 금액이 회원의 출금 가능 금액으로 돌아갑니다.";
+    const extra = action === "complete" ? `\n코인: ${coinTitle(w.coin || "USDT")}\n주소: ${w.bank_account}\n실제로 송금한 뒤 눌러 주세요.` : "\n취소하면 금액이 회원의 출금 가능 금액으로 돌아갑니다.";
     if (window.confirm(`${w.partner_name}님 ${formatWon(w.amount)} 출금을 ${label} 처리할까요?${extra}`)) mutation.mutate({ action, id: w.id });
   }
 
@@ -86,7 +87,8 @@ export default function WithdrawalsTab({ withdrawals }) {
                   <TableHead>신청일</TableHead>
                   <TableHead>회원</TableHead>
                   <TableHead className="text-right">금액</TableHead>
-                  <TableHead>계좌</TableHead>
+                  <TableHead>코인</TableHead>
+                  <TableHead>출금 주소</TableHead>
                   <TableHead>상태</TableHead>
                   <TableHead className="text-right">관리</TableHead>
                 </TableRow>
@@ -100,7 +102,11 @@ export default function WithdrawalsTab({ withdrawals }) {
                       <span className="ml-1 text-xs text-muted-foreground">{w.login_id}</span>
                     </TableCell>
                     <TableCell className="num whitespace-nowrap text-right font-semibold">{formatWon(w.amount)}</TableCell>
-                    <TableCell className="text-muted-foreground">{w.bank_account || "-"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="font-semibold text-foreground">{w.coin || "USDT"}</span>
+                      <p className="text-[11px] text-muted-foreground">{COIN_BY_KEY[w.coin || "USDT"]?.network}</p>
+                    </TableCell>
+                    <TableCell className="max-w-[220px] break-all font-mono text-xs text-muted-foreground">{w.bank_account || "-"}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={WITHDRAWAL_STATUS_CLASSES[w.status]}>
                         {WITHDRAWAL_STATUS_LABELS[w.status] || w.status}

@@ -109,14 +109,26 @@ Deno.test({
 
     await t.step("출금: 신청·한도·완료·거절, 수동 지급·취소", async () => {
       const m01 = await call("loginMember", { login_id: "mem01", password: "abcd1234" });
-      await fails(call("requestWithdrawal", { amount: 1000 }, m01.token), "계좌");
-      await call("updateMyPartner", { name: "회원1", phone: "010-1111-2222", telegram_id: "m01tg", bank_account: "국민 123-456 회원1" }, m01.token);
+      await fails(call("requestWithdrawal", { amount: 1000, coin: "USDT" }, m01.token), "주소를 먼저");
+      await fails(call("updateMyPartner", { name: "회원1", phone: "010-1111-2222", telegram_id: "m01tg", bank_account: "국민 123-456" }, m01.token), "T로 시작");
+      await call("updateMyPartner", { name: "회원1", phone: "010-1111-2222", telegram_id: "m01tg", bank_account: "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }, m01.token);
+      await fails(call("requestWithdrawal", { amount: 1000 }, m01.token), "입력값");
+      await fails(call("requestWithdrawal", { amount: 1000, coin: "BNB" }, m01.token), "BNB(BEP-20) 출금 주소를 먼저");
       let dash = await call("getPartnerDashboard", {}, m01.token);
       const balance = dash.summary.withdrawable; // 배당 24,000 + 20대 수당 8
       eq(balance, 24008, "balance");
-      await fails(call("requestWithdrawal", { amount: balance + 1 }, m01.token), "출금 가능 금액");
-      const w1 = await call("requestWithdrawal", { amount: 10000 }, m01.token);
-      const w2 = await call("requestWithdrawal", { amount: 5000 }, m01.token);
+      await fails(call("requestWithdrawal", { amount: balance + 1, coin: "USDT" }, m01.token), "출금 가능 금액");
+      const w1 = await call("requestWithdrawal", { amount: 10000, coin: "USDT" }, m01.token);
+      eq([w1.coin, w1.bank_account], ["USDT", "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "usdt withdrawal");
+      await call("updateMyPartner", { name: "회원1", phone: "010-1111-2222", telegram_id: "m01tg", bank_account: "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", bnb_address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, m01.token);
+      const w2 = await call("requestWithdrawal", { amount: 5000, coin: "BNB" }, m01.token);
+      eq([w2.coin, w2.bank_account], ["BNB", "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "bnb withdrawal");
+      // BNB 주소 변경 요청 중에는 BNB 출금만 막히고 USDT 출금은 됩니다.
+      const req = await call("updateMyPartner", { name: "회원1", phone: "010-1111-2222", telegram_id: "m01tg", bank_account: "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", bnb_address: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }, m01.token);
+      eq([req.bankStatus, req.partner.bnb_address, req.partner.bnb_address_pending], ["requested", "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], "bnb pending");
+      await fails(call("requestWithdrawal", { amount: 100, coin: "BNB" }, m01.token), "승인 대기");
+      const rv = await call("adminReviewBankChange", { id: ids.mem01, approve: true, coin: "BNB" }, admin);
+      eq([rv.bnb_address, rv.bnb_address_pending, rv.bank_account], ["0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "", "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"], "bnb approved");
       dash = await call("getPartnerDashboard", {}, m01.token);
       eq(dash.summary.withdrawable, balance - 15000, "pending deducted");
       await call("adminCompleteWithdrawal", { id: w1.id }, admin);

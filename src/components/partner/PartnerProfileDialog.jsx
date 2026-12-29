@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { COINS, validateAddress } from "@/lib/coins";
 
 const EMPTY_PW = { current_password: "", new_password: "", confirm: "" };
 
@@ -17,9 +18,8 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
   const router = useRouter();
   const update = useServerFn(updateMyPartner);
   const changePassword = useServerFn(changeMyPassword);
-  const [form, setForm] = useState({ name: "", phone: "", telegram_id: "", bank_account: "" });
+  const [form, setForm] = useState({ name: "", phone: "", telegram_id: "", bank_account: "", bnb_address: "" });
   const [pw, setPw] = useState(EMPTY_PW);
-  const pending = partner.bank_account_pending || "";
 
   useEffect(() => {
     if (open) {
@@ -28,6 +28,7 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
         phone: partner.phone || "",
         telegram_id: partner.telegram_id || "",
         bank_account: partner.bank_account || "",
+        bnb_address: partner.bnb_address || "",
       });
       setPw(EMPTY_PW);
     }
@@ -36,7 +37,7 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
   const mutation = useMutation({
     mutationFn: (values) => update({ data: values }),
     onSuccess: (result) => {
-      if (result?.bankStatus === "requested") toast.success("저장했습니다. 계좌 변경은 관리자 승인 후 반영됩니다.");
+      if (result?.bankStatus === "requested") toast.success("저장했습니다. 출금 주소 변경은 관리자 승인 후 반영됩니다.");
       else toast.success("내 정보를 저장했습니다.");
       onOpenChange(false);
       router.invalidate();
@@ -59,7 +60,17 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
       toast.error("이름을 입력해 주세요.");
       return;
     }
-    mutation.mutate(form);
+    for (const c of COINS) {
+      const value = form[c.field].trim();
+      // 예전에 적어 둔 값을 그대로 두면 검사하지 않습니다.
+      if (value === (partner[c.field] || "")) continue;
+      const problem = validateAddress(c.key, value);
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+    }
+    mutation.mutate({ ...form, bank_account: form.bank_account.trim(), bnb_address: form.bnb_address.trim() });
   }
 
   function submitPassword(event) {
@@ -76,7 +87,7 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>내 정보 수정</DialogTitle>
-          <DialogDescription>아이디 {partner.login_id} · 연락처와 정산 계좌를 최신 정보로 유지해 주세요.</DialogDescription>
+          <DialogDescription>아이디 {partner.login_id} · 연락처와 출금 주소를 최신 정보로 유지해 주세요.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
@@ -93,25 +104,37 @@ export default function PartnerProfileDialog({ open, onOpenChange, partner }) {
               <Input id="profile-telegram" value={form.telegram_id} onChange={(e) => setForm({ ...form, telegram_id: e.target.value })} maxLength={33} placeholder="@ 없이 입력" required />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="profile-bank">정산 계좌</Label>
-            <Input
-              id="profile-bank"
-              value={form.bank_account}
-              onChange={(e) => setForm({ ...form, bank_account: e.target.value })}
-              maxLength={120}
-              placeholder="은행 / 계좌번호 / 예금주"
-            />
-            {pending ? (
-              <p className="flex items-start gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
-                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                변경 요청한 계좌 “{pending}”가 관리자 승인을 기다리고 있습니다.
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                {partner.bank_account ? "등록된 계좌를 바꾸면 관리자 승인 후 반영됩니다." : "처음 등록하는 계좌는 바로 저장됩니다."}
-              </p>
-            )}
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-foreground">출금 주소</p>
+            {COINS.map((c) => {
+              const pending = partner[c.pending] || "";
+              return (
+                <div key={c.key} className="space-y-1.5">
+                  <Label htmlFor={`profile-addr-${c.key}`}>
+                    {c.label} <span className="font-normal text-muted-foreground">({c.network})</span>
+                  </Label>
+                  <Input
+                    id={`profile-addr-${c.key}`}
+                    value={form[c.field]}
+                    onChange={(e) => setForm({ ...form, [c.field]: e.target.value })}
+                    maxLength={120}
+                    placeholder={c.placeholder}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono text-sm"
+                  />
+                  {pending ? (
+                    <p className="flex items-start gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
+                      <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="break-all">변경 요청한 주소 “{pending}”가 관리자 승인을 기다리고 있습니다.</span>
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+            <p className="text-xs text-muted-foreground">
+              처음 등록하는 주소는 바로 저장되고, 등록된 주소를 바꾸면 관리자 승인 후 반영됩니다. 네트워크가 다르면 받을 수 없으니 꼭 확인해 주세요.
+            </p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

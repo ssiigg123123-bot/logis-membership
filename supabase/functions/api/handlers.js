@@ -144,8 +144,23 @@ async function createMemberWithPartner(svcClient, { loginId, password, partnerDa
   return { account: { ...account, partner_id: partner.id }, partner };
 }
 
-async function logBankChange(svcClient, partner, { oldValue, newValue, action, actor }) {
+// 출금 주소: USDT는 TRC-20(트론, T로 시작), BNB는 BEP-20(BSC, 0x로 시작). USDT 주소는 예전 bank_account 열을 씁니다.
+const COINS = ["USDT", "BNB"];
+const ADDRESS_FIELDS = {
+  USDT: { field: "bank_account", pending: "bank_account_pending", requestedAt: "bank_account_requested_at", label: "USDT(TRC-20)" },
+  BNB: { field: "bnb_address", pending: "bnb_address_pending", requestedAt: "bnb_address_requested_at", label: "BNB(BEP-20)" },
+};
+
+function validateAddress(coin, value) {
+  if (!value) return null;
+  if (coin === "USDT" && !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(value)) return "USDT(TRC-20) 주소는 T로 시작하는 34자리입니다.";
+  if (coin === "BNB" && !/^0x[0-9a-fA-F]{40}$/.test(value)) return "BNB(BEP-20) 주소는 0x로 시작하는 42자리입니다.";
+  return null;
+}
+
+async function logBankChange(svcClient, partner, { oldValue, newValue, action, actor, coin = "USDT" }) {
   await svcClient.entities.BankAccountLog.create({
+    coin,
     partner_id: partner.id,
     partner_name: partner.name || "",
     old_value: oldValue || "",
@@ -628,6 +643,7 @@ export const updateMyPartner = createServerFn({ method: "POST" })
       phone: z.string().trim().max(30),
       telegram_id: z.string().trim().max(40),
       bank_account: z.string().trim().max(120).optional().default(""),
+      bnb_address: z.string().trim().max(120).optional().default(""),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -639,23 +655,30 @@ export const updateMyPartner = createServerFn({ method: "POST" })
     if (problem) throw new Error(problem);
 
     const patch = { name: data.name, phone, telegram_id: telegramId };
-    const requested = data.bank_account;
-    const current = partner.bank_account || "";
-    let bankStatus = "unchanged";
-    if (requested && requested !== current && requested !== (partner.bank_account_pending || "")) {
-      if (!current) {
-        // 처음 등록하는 계좌는 바로 저장하고 기록만 남깁니다.
-        patch.bank_account = requested;
-        await logBankChange(svcClient, partner, { oldValue: "", newValue: requested, action: "set_by_member", actor: partner.login_id });
-        bankStatus = "set";
-      } else {
-        // 이미 등록된 계좌를 바꾸려면 관리자 승인이 필요합니다.
-        patch.bank_account_pending = requested;
-        patch.bank_account_requested_at = new Date().toISOString();
-        await logBankChange(svcClient, partner, { oldValue: current, newValue: requested, action: "requested", actor: partner.login_id });
-        bankStatus = "requested";
+    const statuses = {};
+    for (const coin of COINS) {
+      const f = ADDRESS_FIELDS[coin];
+      const requested = coin === "USDT" ? data.bank_account : data.bnb_address;
+      const addrProblem = validateAddress(coin, requested);
+      if (addrProblem) throw new Error(addrProblem);
+      const current = partner[f.field] || "";
+      statuses[coin] = "unchanged";
+      if (requested && requested !== current && requested !== (partner[f.pending] || "")) {
+        if (!current) {
+          // 처음 등록하는 주소는 바로 저장하고 기록만 남깁니다.
+          patch[f.field] = requested;
+          await logBankChange(svcClient, partner, { coin, oldValue: "", newValue: requested, action: "set_by_member", actor: partner.login_id });
+          statuses[coin] = "set";
+        } else {
+          // 이미 등록된 주소를 바꾸려면 관리자 승인이 필요합니다.
+          patch[f.pending] = requested;
+          patch[f.requestedAt] = new Date().toISOString();
+          await logBankChange(svcClient, partner, { coin, oldValue: current, newValue: requested, action: "requested", actor: partner.login_id });
+          statuses[coin] = "requested";
+        }
       }
     }
+    const bankStatus = Object.values(statuses).includes("requested") ? "requested" : Object.values(statuses).includes("set") ? "set" : "unchanged";
     const updated = await svcClient.entities.Partner.update(partner.id, patch);
     return { partner: memberPartnerView(updated), bankStatus };
   });
@@ -882,6 +905,7 @@ export const adminUpdatePartner = createServerFn({ method: "POST" })
       phone: z.string().trim().max(30).optional().default(""),
       telegram_id: z.string().trim().max(40).optional().default(""),
       bank_account: z.string().trim().max(120).optional().default(""),
+      bnb_address: z.string().trim().max(120).optional().default(""),
       status: z.enum(PARTNER_STATUSES),
       memo: z.string().trim().max(300).optional().default(""),
     }),
@@ -893,30 +917,33 @@ export const adminUpdatePartner = createServerFn({ method: "POST" })
     patch.phone = normalizePhone(patch.phone);
     patch.telegram_id = normalizeTelegramId(patch.telegram_id);
     const partner = await svcClient.entities.Partner.get(id);
-    if ((partner.bank_account || "") !== patch.bank_account) {
-      await logBankChange(svcClient, partner, {
-        oldValue: partner.bank_account,
-        newValue: patch.bank_account,
-        action: "admin_changed",
-        actor: context.user.email,
-      });
+    for (const coin of COINS) {
+      const f = ADDRESS_FIELDS[coin].field;
+      const before = partner[f] || "";
+      // 예전에 적어 둔 값을 그대로 두면 형식 검사를 하지 않습니다.
+      if (before === patch[f]) continue;
+      const addrProblem = validateAddress(coin, patch[f]);
+      if (addrProblem) throw new Error(addrProblem);
+      await logBankChange(svcClient, partner, { coin, oldValue: before, newValue: patch[f], action: "admin_changed", actor: context.user.email });
     }
     return await svcClient.entities.Partner.update(id, patch);
   });
 
 export const adminReviewBankChange = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ id: z.string().min(1), approve: z.boolean() }))
+  .validator(z.object({ id: z.string().min(1), approve: z.boolean(), coin: z.enum(["USDT", "BNB"]).optional().default("USDT") }))
   .handler(async ({ data, context }) => {
     assertAdmin(context);
     const svcClient = svc(context);
     const partner = await svcClient.entities.Partner.get(data.id);
-    const pending = partner.bank_account_pending || "";
-    if (!pending) throw new Error("승인 대기 중인 계좌 변경이 없습니다.");
-    const patch = { bank_account_pending: "", bank_account_requested_at: "" };
-    if (data.approve) patch.bank_account = pending;
+    const f = ADDRESS_FIELDS[data.coin];
+    const pending = partner[f.pending] || "";
+    if (!pending) throw new Error(`승인 대기 중인 ${f.label} 주소 변경이 없습니다.`);
+    const patch = { [f.pending]: "", [f.requestedAt]: "" };
+    if (data.approve) patch[f.field] = pending;
     await logBankChange(svcClient, partner, {
-      oldValue: partner.bank_account,
+      coin: data.coin,
+      oldValue: partner[f.field],
       newValue: pending,
       action: data.approve ? "approved" : "rejected",
       actor: context.user.email,
@@ -943,6 +970,7 @@ export const adminCreatePartner = createServerFn({ method: "POST" })
       phone: z.string().trim().max(30).optional().default(""),
       telegram_id: z.string().trim().max(40).optional().default(""),
       bank_account: z.string().trim().max(120).optional().default(""),
+      bnb_address: z.string().trim().max(120).optional().default(""),
       referral_code: z.string().trim().max(120).optional().default(""),
       status: z.enum(PARTNER_STATUSES).optional().default("active"),
       memo: z.string().trim().max(300).optional().default(""),
@@ -958,7 +986,9 @@ export const adminCreatePartner = createServerFn({ method: "POST" })
       validateLoginId(loginId) ||
       validatePassword(data.password) ||
       (phone ? validatePhone(phone) : null) ||
-      (telegramId ? validateTelegramId(telegramId) : null);
+      (telegramId ? validateTelegramId(telegramId) : null) ||
+      validateAddress("USDT", data.bank_account) ||
+      validateAddress("BNB", data.bnb_address);
     if (problem) throw new Error(problem);
     const referrer = await resolveReferrer(svcClient, data.referral_code);
 
@@ -972,6 +1002,7 @@ export const adminCreatePartner = createServerFn({ method: "POST" })
         phone,
         telegram_id: telegramId,
         bank_account: data.bank_account,
+        bnb_address: data.bnb_address,
         referrer_id: referrer?.id ?? "",
         referrer_name: referrer?.name ?? "",
         referrer_code: referrer?.login_id ?? "",
@@ -981,7 +1012,10 @@ export const adminCreatePartner = createServerFn({ method: "POST" })
       },
     });
     if (data.bank_account) {
-      await logBankChange(svcClient, partner, { oldValue: "", newValue: data.bank_account, action: "admin_changed", actor: context.user.email });
+      await logBankChange(svcClient, partner, { coin: "USDT", oldValue: "", newValue: data.bank_account, action: "admin_changed", actor: context.user.email });
+    }
+    if (data.bnb_address) {
+      await logBankChange(svcClient, partner, { coin: "BNB", oldValue: "", newValue: data.bnb_address, action: "admin_changed", actor: context.user.email });
     }
     return partner;
   });
@@ -1155,8 +1189,8 @@ export const adminMarkFeePaid = createServerFn({ method: "POST" })
     const fee = await svcClient.entities.ReferralFee.get(data.id);
     if (fee.status === "paid") return fee;
     const beneficiary = await svcClient.entities.Partner.get(fee.beneficiary_partner_id).catch(() => null);
-    if (beneficiary?.bank_account_pending) {
-      throw new Error(`${beneficiary.name}님의 계좌 변경 요청이 승인 대기 중입니다. 계좌 변경을 먼저 처리해 주세요.`);
+    if (beneficiary?.bank_account_pending || beneficiary?.bnb_address_pending) {
+      throw new Error(`${beneficiary.name}님의 출금 주소 변경 요청이 승인 대기 중입니다. 주소 변경을 먼저 처리해 주세요.`);
     }
     return await svcClient.entities.ReferralFee.update(fee.id, { status: "paid", paid_date: kstDateString() });
   });
@@ -1385,7 +1419,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       sumOf(E.ReferralFee, { status: "paid" }, "amount"),
       sumOf(E.PackageOrder, {}, "price"),
       E.PackageOrder.aggregate({ groupBy: "status" }),
-      E.Partner.count({ bank_account_pending: { $gt: "" } }),
+      Promise.all([E.Partner.count({ bank_account_pending: { $gt: "" } }), E.Partner.count({ bnb_address_pending: { $gt: "" } })]).then(([a, b]) => a + b),
       E.Package.count({}),
       E.Partner.count(createdToday),
       sumOf(E.Revenue, { revenue_date: today }, "amount"),
@@ -1446,14 +1480,22 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
 // ---------------------------------------------------------------------------
 export const requestWithdrawal = createServerFn({ method: "POST" })
   .middleware([requireMember])
-  .validator(z.object({ amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000) }))
+  .validator(
+    z.object({
+      amount: z.number().finite().positive("금액을 입력해 주세요.").max(1_000_000_000_000),
+      coin: z.enum(["USDT", "BNB"], { errorMap: () => ({ message: "USDT와 BNB 중에서 골라 주세요." }) }),
+    }),
+  )
   .handler(async ({ data, context }) => {
     const svcClient = svc(context);
     const partner = context.member.partner;
     if (partner.status !== "active") throw new Error("승인된 회원만 출금을 신청할 수 있습니다.");
     if (!Number.isInteger(data.amount)) throw new Error("금액은 1P 단위로 입력해 주세요.");
-    if (!partner.bank_account) throw new Error("출금 계좌를 먼저 등록해 주세요.");
-    if (partner.bank_account_pending) throw new Error("계좌 변경 승인 대기 중에는 출금을 신청할 수 없습니다.");
+    const f = ADDRESS_FIELDS[data.coin];
+    const address = partner[f.field] || "";
+    if (!address) throw new Error(`${f.label} 출금 주소를 먼저 등록해 주세요.`);
+    if (validateAddress(data.coin, address)) throw new Error(`등록된 ${f.label} 출금 주소가 올바르지 않습니다. 정보 수정에서 주소를 다시 등록해 주세요.`);
+    if (partner[f.pending]) throw new Error(`${f.label} 주소 변경 승인 대기 중에는 이 코인으로 출금을 신청할 수 없습니다.`);
     await settleDueFees(svcClient);
     const [revenues, history] = await Promise.all([partnerRevenues(svcClient, partner.id), getDividendHistory(svcClient)]);
     const { balance } = await withdrawableBalance(svcClient, partner.id, revenues, history);
@@ -1463,7 +1505,8 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
       partner_name: partner.name,
       login_id: partner.login_id || "",
       amount: data.amount,
-      bank_account: partner.bank_account,
+      coin: data.coin,
+      bank_account: address,
       status: "pending",
     });
   });
